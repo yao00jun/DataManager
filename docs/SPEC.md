@@ -315,6 +315,17 @@ type ServiceAdapter interface {
 - **单文件 `.exe` 与 Zip 下载双形态支持**：
   - `CatalogService.runInstallTask` 与 `downloader` 根据源 URL（如 `.exe` 或 `.exe/download`）自动区分压缩包解压与单二进制直接落盘（使用非 HTML 默认 `User-Agent` 并校验 PE 文件头 `MZ`），解压/落盘完成后统一进入注册流程。
 
+### 5.11 轻量化进程资源监控（M9 设计）
+- **纯 Go Win32 系统调用采样 (`internal/process/metrics_windows.go`)**：
+  - 通过 `golang.org/x/sys/windows` 与 `psapi.dll` / `kernel32.dll` 原生查询：
+    - `GetProcessMemoryInfo` 读取 `PROCESS_MEMORY_COUNTERS_EX`（工作集 `WorkingSetSize` 与专用提交内存 `PrivateUsage`）；
+    - `windows.GetProcessTimes` 读取进程 `KernelTime + UserTime`，结合 `cpuSampler` 缓存的上次采样时间间隔与 `runtime.NumCPU()` 计算进程级 CPU 利用率（%）；
+    - `GlobalMemoryStatusEx` 读取整机总物理内存与当前内存使用率；
+    - 全程使用 `PROCESS_QUERY_LIMITED_INFORMATION` 句柄，无需提权管理员，单次采样耗时极低。
+- **按需暴露 (`MetricsService`) 与自动节能策略**：
+  - `MetricsService.SampleMetrics()` 汇总运行中托管实例、`DataManager` 自进程及整机内存快照，并自动清理已停止实例的历史采样点。
+  - 前端 `useMetricsStore` 在 `ServicesView` 可见且浏览器视图未隐藏（`!document.hidden`）时按 `2s` / `5s` 轮询；窗口缩入托盘或切换到其他页签时自动清除定时器，彻底保持后台静默。
+
 ---
 
 ## 6. 建议代码仓库结构
@@ -366,6 +377,7 @@ e:\WorkSpace\DataManager\
 | **M6：软件版本隔离备份与还原** | 实现 `BackupService` 与 `BackupDrawer`，按 `<engine>-<version>` 目录隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | MySQL 8.4/5.7 与 Redis 历史备份互不混淆；MySQL 可刷新展示业务库/系统库状态，导出导入与 RDB 快照均可用 |
 | **M7：临时终端 PATH 一键切换** | 增强实例/服务组终端注入前置 `PATH`，支持 CMD/PowerShell、服务组 `WorkDir` 与一键复制切换脚本 | 新开终端直接运行对应版本 `mysql`/`redis-cli`，系统永久 `PATH` 无改动 |
 | **M8：四引擎扩展适配器** | 新增 `MariaDB`、`PostgreSQL`、`MongoDB`、`MinIO` 适配器、仓库包清单（含单 `.exe` 下载支持）、表单/YAML/env 配置与导入识别 | 四引擎均可下载/本地导入、编辑配置、安全启停、加入服务组与切换环境终端（MariaDB/PostgreSQL 同步支持 SQL 备份还原） |
+| **M9：轻量化进程资源监控面板** | 基于纯 Go Win32 API 采样内存/CPU/时长，提供主面板资源汇总条与实例实时指标徽章，隐藏/切换时自动节能 | 主面板实时展示各服务内存/CPU/运行时长、自进程占用与整机内存；隐藏托盘无轮询浪费 |
 
 ---
 

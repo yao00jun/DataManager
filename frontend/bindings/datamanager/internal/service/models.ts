@@ -167,6 +167,47 @@ export interface InstanceConfigBundle {
 }
 
 /**
+ * InstanceMetrics represents live CPU, memory, and uptime metrics for one running service instance.
+ */
+export interface InstanceMetrics {
+    "instanceId": string;
+    "name": string;
+    "engine": string;
+    "version": string;
+    "port": number;
+    "pid": number;
+    "processCount": number;
+    "status": string;
+    "cpuPercent": number;
+    "memoryMb": number;
+    "privateMb": number;
+
+    /**
+     * Share (%) relative to host total physical memory
+     */
+    "memoryShare": number;
+    "uptimeSeconds": number;
+    "uptimeText": string;
+}
+
+/**
+ * MetricsSnapshot summarizes host, DataManager self, and all running service metrics.
+ */
+export interface MetricsSnapshot {
+    "sampledAt": string;
+    "selfPid": number;
+    "selfMemoryMb": number;
+    "selfCpuPercent": number;
+    "systemMemoryTotalMb": number;
+    "systemMemoryUsedMb": number;
+    "systemMemoryUsedPercent": number;
+    "totalServicesMemoryMb": number;
+    "totalServicesCpuPercent": number;
+    "runningCount": number;
+    "instances": InstanceMetrics[] | null;
+}
+
+/**
  * RestoreMySQLRequest defines UI parameters for restoring a SQL dump into MySQL.
  */
 export interface RestoreMySQLRequest {

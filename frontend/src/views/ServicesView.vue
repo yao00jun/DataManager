@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import {
   NAlert,
   NButton,
@@ -43,6 +43,7 @@ import { useAppStore } from '../stores/app'
 import { useGroupsStore } from '../stores/groups'
 import { useInstancesStore } from '../stores/instances'
 import { useLogsStore } from '../stores/logs'
+import { useMetricsStore } from '../stores/metrics'
 import { useSettingsStore } from '../stores/settings'
 import { engineMeta, supportsBackup } from '../utils/engine'
 import BackupDrawer from '../components/BackupDrawer.vue'
@@ -50,13 +51,29 @@ import ConfigDrawer from '../components/ConfigDrawer.vue'
 import EditInstanceModal from '../components/EditInstanceModal.vue'
 import GroupModal from '../components/GroupModal.vue'
 import ImportLocalModal from '../components/ImportLocalModal.vue'
+import ResourceMonitorCard from '../components/ResourceMonitorCard.vue'
 
 const message = useMessage()
 const appStore = useAppStore()
 const groupsStore = useGroupsStore()
 const instancesStore = useInstancesStore()
 const logsStore = useLogsStore()
+const metricsStore = useMetricsStore()
 const settingsStore = useSettingsStore()
+
+onMounted(() => {
+  metricsStore.startPolling()
+})
+
+onUnmounted(() => {
+  metricsStore.stopPolling()
+})
+
+function formatCardMem(mb: number): string {
+  if (!mb || mb <= 0) return '0 MB'
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`
+  return `${mb.toFixed(1)} MB`
+}
 
 const showImportModal = ref(false)
 const showEditModal = ref(false)
@@ -368,6 +385,8 @@ async function confirmRemove() {
 
 <template>
   <n-space vertical :size="16">
+    <ResourceMonitorCard />
+
     <n-card size="small">
       <n-space align="center" justify="space-between">
         <div>
@@ -546,6 +565,16 @@ async function confirmRemove() {
               <n-tag size="small" :type="statusMeta(inst.status).type" :bordered="false">
                 {{ statusMeta(inst.status).label }}
                 <template v-if="inst.pid > 0"> · PID {{ inst.pid }}</template>
+              </n-tag>
+              <n-tag
+                v-if="inst.status === 'running' && metricsStore.byInstanceId[inst.id]"
+                size="tiny"
+                type="info"
+                :bordered="false"
+              >
+                CPU {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
+                {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }} ·
+                {{ metricsStore.byInstanceId[inst.id].uptimeText }}
               </n-tag>
               <n-tag
                 size="tiny"

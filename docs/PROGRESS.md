@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v0.4.0`（`P0`、`M0`–`M8` 含六大引擎全栈能力）全部里程碑与真机实测均已验收通过！**  
-> **最后更新**：2026-12-06 03:53
+> **当前阶段**：**`v0.5.0`（`P0`、`M0`–`M9` 含轻量化进程资源监控）全部里程碑与真机实测均已验收通过！**  
+> **最后更新**：2026-12-06 04:05
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v0.4.0`（新增 MariaDB / PostgreSQL / MongoDB / MinIO 四引擎与 Windows 最佳实践调优）已完成全量测试、编译与真机验收。**
-- **当前下一步**：可将 `v0.4.0` 提交本地 Git 标签并生成新版便携发布包；或继续规划下一项特性（如定时自动备份、多实例监控指标面板）。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.44 MB`）。
+- **当前状态**：**`v0.5.0`（M9 轻量化进程资源监控面板）已完成全量测试、编译打包与真机验收。**
+- **当前下一步**：可将 `v0.5.0` 提交本地 Git 标签并导出绿色便携发布包；或按需求继续规划下一项特性（如定时自动备份与保留份数策略）。
+- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.48 MB`）。
 
 ---
 
@@ -35,6 +35,7 @@
 | **M6** | 软件版本隔离备份与还原 | 按 `<engine>-<version>` 隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | ✅ 已完成 | 100% | 全量单测 + 版本隔离与库列表刷新真机验收通过 |
 | **M7** | 临时终端 PATH 一键切换 | 单实例/服务组前置 `PATH` 环境终端、CMD/PowerShell 双壳、复制 `PATH` 命令 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M8** | 四引擎扩展适配器 | 新增 PostgreSQL / MariaDB / MongoDB / MinIO 适配器、下载安装与全链路协同 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M9** | 轻量化进程资源监控面板 | 纯 Win32 API 采样内存/CPU/时长、可折叠汇总面板与卡片实时徽章 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 
 ---
 
@@ -151,3 +152,12 @@
 - [x] **M8.3 仓库清单与单二进制下载兼容 (`catalog.default.json`, `downloader`, `CatalogService`)**：录入已实测可达的 MariaDB 11.4/10.11、PostgreSQL 17/16、MongoDB 8.0/7.0、MinIO 社区开源版包源；支持单 `.exe` 直接下载验证与安装注册
 - [x] **M8.4 前端 6 引擎视图协同 (`CatalogView`, `ServicesView`, `ImportLocalModal`, `ConfigDrawer`, `BackupDrawer`)**：完善筛选标签、引擎配色徽章、差异化配置项表单、MinIO 控制台提示与 SQL/Redis 备份入口适配
 - [x] **M8.5 全量单测、`wails3 build` 与真机验收**：已跑通全量测试与 `wails3 build`（`13.44 MB`），完成 MinIO 网页控制台直达/秒停及四引擎真机实测验收
+
+---
+
+## 9. v0.5.0 迭代阶段：M9 轻量化进程资源监控面板
+
+- [x] **M9.1 Win32 轻量资源采样器 (`internal/process/metrics_windows.go`)**：调用 `GetProcessMemoryInfo`、`GetProcessTimes`、`GlobalMemoryStatusEx` 实现跨采样 CPU%、内存 working set / private MB、整机内存统计及 `metrics_test.go` 单测
+- [x] **M9.2 监控服务层与绑定暴露 (`MetricsService` + `main.go`)**：统计所有托管运行中实例、服务总资源及 DataManager 自进程内存/CPU，清理失效采样状态并注册到 Wails 服务容器
+- [x] **M9.3 前端监控面板与节能策略 (`stores/metrics.ts` + `ServicesView.vue`)**：新增可折叠轻量监控面板（4 项汇总卡 + 按内存占比排行条 + 2s/5s 频率与暂停开关），并在运行中实例卡片显示实时 `CPU · 内存 · 时长` 胶囊标签；窗口隐藏自动暂停采样
+- [x] **M9.4 全量测试、编译与真机验收**：已跑通 `go test -count=1 ./...` 与 `wails3 build`（`13.48 MB`），驾驶员已在真机完成主面板监控看板、卡片指标胶囊及隐藏节能验收

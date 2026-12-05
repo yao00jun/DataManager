@@ -7,6 +7,7 @@ import * as CatalogService from "./catalogservice.js";
 import * as GroupService from "./groupservice.js";
 import * as InstanceService from "./instanceservice.js";
 import * as LogService from "./logservice.js";
+import * as MetricsService from "./metricsservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
     AppService,
@@ -15,6 +16,7 @@ export {
     GroupService,
     InstanceService,
     LogService,
+    MetricsService,
     SettingsService
 };
 
@@ -30,6 +32,8 @@ export type {
     InstallPackageRequest,
     InstallPathSuggestion,
     InstanceConfigBundle,
+    InstanceMetrics,
+    MetricsSnapshot,
     RestoreMySQLRequest,
     SaveGroupRequest,
     ServiceGroupView,
