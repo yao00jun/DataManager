@@ -95,5 +95,119 @@
     "defaultPort": 6379,
     "stripTopDir": true,
     "recommended": false
+  },
+  {
+    "id": "mariadb-11.4.5-winx64",
+    "engine": "mariadb",
+    "version": "11.4.5",
+    "displayName": "MariaDB 11.4.5 LTS",
+    "description": "MariaDB 11.4 长期支持版（官方 Windows x64 绿色压缩包），兼容 MySQL 协议与大多数生态工具，体积极轻量。",
+    "arch": "windows-amd64",
+    "sizeBytes": 90835771,
+    "sha256": "",
+    "urls": [
+      "https://archive.mariadb.org/mariadb-11.4.5/winx64-packages/mariadb-11.4.5-winx64.zip"
+    ],
+    "defaultPort": 3306,
+    "stripTopDir": true,
+    "recommended": true
+  },
+  {
+    "id": "mariadb-10.11.11-winx64",
+    "engine": "mariadb",
+    "version": "10.11.11",
+    "displayName": "MariaDB 10.11.11 LTS",
+    "description": "MariaDB 10.11 经典长期支持版（官方 Windows x64 绿色包），适合维护存量开源 CMS 与传统业务系统。",
+    "arch": "windows-amd64",
+    "sizeBytes": 90002455,
+    "sha256": "",
+    "urls": [
+      "https://archive.mariadb.org/mariadb-10.11.11/winx64-packages/mariadb-10.11.11-winx64.zip"
+    ],
+    "defaultPort": 3306,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "postgresql-17.4-winx64",
+    "engine": "postgresql",
+    "version": "17.4",
+    "displayName": "PostgreSQL 17.4",
+    "description": "PostgreSQL 17 最新主流版（EDB 官方 Windows x64 绿色二进制包），首次启动自动 initdb 初始化。",
+    "arch": "windows-amd64",
+    "sizeBytes": 315936452,
+    "sha256": "",
+    "urls": [
+      "https://get.enterprisedb.com/postgresql/postgresql-17.4-1-windows-x64-binaries.zip"
+    ],
+    "defaultPort": 5432,
+    "stripTopDir": true,
+    "recommended": true
+  },
+  {
+    "id": "postgresql-16.8-winx64",
+    "engine": "postgresql",
+    "version": "16.8",
+    "displayName": "PostgreSQL 16.8",
+    "description": "PostgreSQL 16 稳定版本（EDB 官方 Windows x64 绿色包），兼容各类 AI 向量库（pgvector）及生产项目。",
+    "arch": "windows-amd64",
+    "sizeBytes": 308649664,
+    "sha256": "",
+    "urls": [
+      "https://get.enterprisedb.com/postgresql/postgresql-16.8-1-windows-x64-binaries.zip"
+    ],
+    "defaultPort": 5432,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "mongodb-8.0.4-winx64",
+    "engine": "mongodb",
+    "version": "8.0.4",
+    "displayName": "MongoDB 8.0.4 Community",
+    "description": "MongoDB 8.0 官方社区绿色版（Windows x64 ZIP），性能显著提升；默认端口 27017，自动生成 mongod.cfg。",
+    "arch": "windows-amd64",
+    "sizeBytes": 775797076,
+    "sha256": "",
+    "urls": [
+      "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.4.zip"
+    ],
+    "defaultPort": 27017,
+    "stripTopDir": true,
+    "recommended": true
+  },
+  {
+    "id": "mongodb-7.0.15-winx64",
+    "engine": "mongodb",
+    "version": "7.0.15",
+    "displayName": "MongoDB 7.0.15 Community",
+    "description": "MongoDB 7.0 稳定社区版（Windows x64 绿色压缩包），兼容主流 Node.js / Go / Python 文档数据库项目。",
+    "arch": "windows-amd64",
+    "sizeBytes": 622136076,
+    "sha256": "",
+    "urls": [
+      "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-7.0.15.zip"
+    ],
+    "defaultPort": 27017,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "minio-2025.09.07-winx64",
+    "engine": "minio",
+    "version": "RELEASE.2025-09-07T16-13-09Z",
+    "displayName": "MinIO 社区开源版 (2025-09-07)",
+    "description": "S3 兼容对象存储服务（AGPLv3 开源社区单文件绿色包），默认 API 端口 9000、网页控制台 9001（默认账号密码 minioadmin）。",
+    "arch": "windows-amd64",
+    "sizeBytes": 113115136,
+    "sha256": "",
+    "urls": [
+      "https://sourceforge.net/projects/minio.mirror/files/RELEASE.2025-09-07T16-13-09Z/minio.windows-amd64.RELEASE.2025-09-07T16-13-09Z.exe/download"
+    ],
+    "defaultPort": 9000,
+    "stripTopDir": false,
+    "packageFormat": "exe",
+    "binaryName": "minio.exe",
+    "recommended": true
   }
 ]

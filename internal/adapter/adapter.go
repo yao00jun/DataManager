@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,10 @@ import (
 
 	"datamanager/internal/config"
 )
+
+// ErrTerminateViaJob signals ProcessManager to immediately clean up via Job Object
+// when an engine binary on Windows has no external CLI shutdown hook.
+var ErrTerminateViaJob = errors.New("terminate via job object")
 
 // ResolvedInstance holds an instance record along with all runtime-resolved absolute paths.
 type ResolvedInstance struct {
@@ -28,6 +33,26 @@ func ResolveInstance(paths config.AppPaths, inst config.ServiceInstance) Resolve
 	switch inst.Engine {
 	case "mysql":
 		exePath = filepath.Join(installDir, "bin", "mysqld.exe")
+	case "mariadb":
+		if fileExists(filepath.Join(installDir, "bin", "mariadbd.exe")) {
+			exePath = filepath.Join(installDir, "bin", "mariadbd.exe")
+		} else {
+			exePath = filepath.Join(installDir, "bin", "mysqld.exe")
+		}
+	case "postgresql":
+		exePath = filepath.Join(installDir, "bin", "postgres.exe")
+	case "mongodb":
+		if fileExists(filepath.Join(installDir, "bin", "mongod.exe")) {
+			exePath = filepath.Join(installDir, "bin", "mongod.exe")
+		} else {
+			exePath = filepath.Join(installDir, "mongod.exe")
+		}
+	case "minio":
+		if _, foundExe, ok := findMinIOExe(installDir); ok {
+			exePath = foundExe
+		} else {
+			exePath = filepath.Join(installDir, "minio.exe")
+		}
 	case "redis":
 		if _, foundExe, ok := findRedisExe(installDir); ok {
 			exePath = foundExe
@@ -64,6 +89,14 @@ func GetAdapter(engine string) (ServiceAdapter, error) {
 	switch engine {
 	case "mysql":
 		return &MySQLAdapter{}, nil
+	case "mariadb":
+		return &MariaDBAdapter{}, nil
+	case "postgresql":
+		return &PostgresAdapter{}, nil
+	case "mongodb":
+		return &MongoDBAdapter{}, nil
+	case "minio":
+		return &MinIOAdapter{}, nil
 	case "redis":
 		return &RedisAdapter{}, nil
 	default:

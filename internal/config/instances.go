@@ -49,6 +49,7 @@ type InstanceView struct {
 	StartedAt           string `json:"startedAt"`
 	LastError           string `json:"lastError"`
 	ConnectionString    string `json:"connectionString"`
+	ConsoleURL          string `json:"consoleUrl,omitempty"`
 }
 
 // InstancesStore manages thread-safe CRUD and atomic persistence of data/instances.json.

@@ -2,6 +2,16 @@
 
 所有关于 **DataManager** 绿色便携版的重要功能新增与问题修复均记录在此文件中。
 
+## [v0.4.0] - 2026-12-06
+
+### 新增功能（Added）
+- **四大全新引擎适配器（M8）**：
+  - **MariaDB (`mariadb`)**：内置 `11.4.5 LTS` / `10.11.11 LTS` 仓库源与自动识别，支持 `mariadb-install-db` 初始化、`my.ini` 表单/源码编辑、`mariadb-admin shutdown` 优雅停止、`mariadb.exe` CLI、版本隔离 SQL 导出与还原（`backups/mariadb-<version>/`）；
+  - **PostgreSQL (`postgresql`)**：内置 `17.4` / `16.8` EDB 官方二进制包与识别，支持 `initdb`（`-E UTF8 --locale=C`，适配中文 Windows 并清理残留）自动初始化、外置 `postgresql.conf` 表单/源码编辑、`pg_ctl -m fast` 优雅退出、`psql.exe` CLI，以及 `pg_dump` / `pg_dumpall` / `psql` 导出与还原；
+  - **MongoDB (`mongodb`)**：内置 `8.0.4` / `7.0.15` 官方社区绿色包，支持 YAML 格式 `mongod.cfg` 维护、端口/监听地址配置、`mongosh` 优雅停机与无控制台秒级安全停机，及环境终端 `PATH` 注入；
+  - **MinIO (`minio`)**：内置开源社区版 `MinIO RELEASE.2025-09-07`，扩展下载器直接支持单 `.exe` 校验与部署，支持 `minio.env` 配置与 `/minio/health/live` 就绪探活，提供卡片纯净 API 地址、浏览器直达 **“控制台”** 按钮与秒停托管；
+  - 全部 6 种引擎均已贯通软件仓库筛选、本地自动识别导入、项目服务组批启停及临时终端 `PATH` 一键切换。
+
 ## [v0.3.0] - 2026-12-06
 
 ### 新增功能（Added）

@@ -251,10 +251,15 @@ func (s *CatalogService) runInstallTask(
 	port int,
 	bindAddr string,
 ) {
-	zipPath := filepath.Join(s.paths.DownloadsDir, taskID+".zip")
+	isExePkg := isSingleExePackage(item)
+	downloadExt := ".zip"
+	if isExePkg {
+		downloadExt = ".exe"
+	}
+	dlPath := filepath.Join(s.paths.DownloadsDir, taskID+downloadExt)
 	defer func() {
-		_ = os.Remove(zipPath)
-		_ = os.Remove(zipPath + ".tmp")
+		_ = os.Remove(dlPath)
+		_ = os.Remove(dlPath + ".tmp")
 	}()
 
 	updateProgress := func(ev downloader.ProgressEvent) {
@@ -289,7 +294,7 @@ func (s *CatalogService) runInstallTask(
 		ctx,
 		client,
 		item.URLs,
-		zipPath,
+		dlPath,
 		item.SizeBytes,
 		item.SHA256,
 		func(downloaded, total, speed int64) {
@@ -299,6 +304,10 @@ func (s *CatalogService) runInstallTask(
 				if pct > 100 {
 					pct = 100
 				}
+			}
+			dlMsg := "正在下载绿色压缩包..."
+			if isExePkg {
+				dlMsg = "正在下载单文件绿色可执行程序..."
 			}
 			updateProgress(downloader.ProgressEvent{
 				TaskID:     taskID,
@@ -310,7 +319,7 @@ func (s *CatalogService) runInstallTask(
 				TotalBytes: total,
 				Percent:    pct,
 				SpeedBytes: speed,
-				Message:    "正在下载绿色压缩包...",
+				Message:    dlMsg,
 			})
 		},
 	)
@@ -319,19 +328,35 @@ func (s *CatalogService) runInstallTask(
 		return
 	}
 
-	updateProgress(downloader.ProgressEvent{
-		TaskID:     taskID,
-		CatalogID:  item.ID,
-		Name:       name,
-		InstallDir: resolvedInstall,
-		Stage:      "extracting",
-		Percent:    100,
-		Message:    "下载完成，正在安全解压到目标目录...",
-	})
+	if isExePkg {
+		updateProgress(downloader.ProgressEvent{
+			TaskID:     taskID,
+			CatalogID:  item.ID,
+			Name:       name,
+			InstallDir: resolvedInstall,
+			Stage:      "extracting",
+			Percent:    100,
+			Message:    "下载完成，正在校验并部署可执行文件...",
+		})
+		if err := installSingleExe(dlPath, resolvedInstall, resolveSingleExeFilename(item)); err != nil {
+			failTask(err)
+			return
+		}
+	} else {
+		updateProgress(downloader.ProgressEvent{
+			TaskID:     taskID,
+			CatalogID:  item.ID,
+			Name:       name,
+			InstallDir: resolvedInstall,
+			Stage:      "extracting",
+			Percent:    100,
+			Message:    "下载完成，正在安全解压到目标目录...",
+		})
 
-	if err := downloader.ExtractZipSafe(ctx, zipPath, resolvedInstall, item.StripTopDir); err != nil {
-		failTask(err)
-		return
+		if err := downloader.ExtractZipSafe(ctx, dlPath, resolvedInstall, item.StripTopDir); err != nil {
+			failTask(err)
+			return
+		}
 	}
 
 	updateProgress(downloader.ProgressEvent{
@@ -399,4 +424,42 @@ func newTaskID() string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	return fmt.Sprintf("dl_%d_%s", time.Now().Unix(), hex.EncodeToString(b))
+}
+
+func isSingleExePackage(item catalog.Item) bool {
+	if strings.EqualFold(strings.TrimSpace(item.PackageFormat), "exe") {
+		return true
+	}
+	for _, u := range item.URLs {
+		lower := strings.ToLower(u)
+		if strings.HasSuffix(lower, ".exe") || strings.Contains(lower, ".exe/download") {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveSingleExeFilename(item catalog.Item) string {
+	if name := strings.TrimSpace(item.BinaryName); name != "" {
+		return filepath.Base(name)
+	}
+	if strings.EqualFold(item.Engine, "minio") {
+		return "minio.exe"
+	}
+	return item.Engine + ".exe"
+}
+
+func installSingleExe(srcExePath string, installDir string, targetName string) error {
+	if err := downloader.VerifyPEExecutable(srcExePath); err != nil {
+		return err
+	}
+	if err := config.EnsureDir(installDir); err != nil {
+		return err
+	}
+	dst := filepath.Join(installDir, targetName)
+	data, err := os.ReadFile(srcExePath)
+	if err != nil {
+		return fmt.Errorf("读取已下载二进制失败: %w", err)
+	}
+	return config.WriteFileAtomic(dst, data, 0o755)
 }

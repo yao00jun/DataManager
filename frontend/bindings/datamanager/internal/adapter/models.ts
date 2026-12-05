@@ -19,7 +19,7 @@ export interface DetectedInstall {
 }
 
 /**
- * FormConfig exposes common editable settings for both MySQL and Redis in the Config Drawer.
+ * FormConfig exposes common editable settings for supported engines in the Config Drawer.
  */
 export interface FormConfig {
     "engine": string;
@@ -27,11 +27,16 @@ export interface FormConfig {
     "bindAddress": string;
 
     /**
-     * MySQL fields
+     * MySQL / MariaDB fields
      */
     "characterSetServer": string;
     "maxConnections": number;
     "innodbBufferPoolSize": string;
+
+    /**
+     * PostgreSQL fields
+     */
+    "sharedBuffers": string;
 
     /**
      * Redis fields
@@ -39,6 +44,13 @@ export interface FormConfig {
     "requirePass": string;
     "appendOnly": boolean;
     "maxMemory": string;
+
+    /**
+     * MinIO fields
+     */
+    "consolePort": number;
+    "rootUser": string;
+    "rootPassword": string;
 }
 
 /**

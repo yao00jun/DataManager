@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -330,10 +331,16 @@ func (m *ProcessManager) Stop(ctx context.Context, inst adapter.ResolvedInstance
 	m.notifyChange()
 	m.logHub.Append(inst.ID, "manager", "info", fmt.Sprintf("正在停止 %s (PID: %d)...", inst.Name, pid))
 
+	immediateStop := false
 	if err := adp.GracefulStop(ctx, inst, pid, func(level, msg string) {
 		m.logHub.Append(inst.ID, "manager", level, msg)
 	}); err != nil {
-		m.logHub.Append(inst.ID, "manager", "warn", fmt.Sprintf("优雅退出请求返回警告: %v", err))
+		if errors.Is(err, adapter.ErrTerminateViaJob) {
+			immediateStop = true
+			m.logHub.Append(inst.ID, "manager", "info", fmt.Sprintf("%s 通过进程树直接安全退出", inst.Name))
+		} else {
+			m.logHub.Append(inst.ID, "manager", "warn", fmt.Sprintf("优雅退出请求返回警告: %v", err))
+		}
 	}
 
 	timeout := adp.StopTimeout()
@@ -341,7 +348,7 @@ func (m *ProcessManager) Stop(ctx context.Context, inst adapter.ResolvedInstance
 		timeout = 10 * time.Second
 	}
 
-	if exitCh != nil {
+	if !immediateStop && exitCh != nil {
 		select {
 		case <-exitCh:
 			return nil

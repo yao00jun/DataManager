@@ -42,6 +42,7 @@ export interface InstanceView {
     "startedAt": string;
     "lastError": string;
     "connectionString": string;
+    "consoleUrl"?: string;
 }
 
 /**

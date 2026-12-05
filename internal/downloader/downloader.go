@@ -190,6 +190,9 @@ func downloadSingle(
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("下载源返回 HTTP %d", resp.StatusCode)
 	}
+	if ct := strings.ToLower(resp.Header.Get("Content-Type")); strings.Contains(ct, "text/html") {
+		return fmt.Errorf("下载源返回了网页内容 (%s) 而非软件包，请检查镜像或代理配置", ct)
+	}
 
 	total := resp.ContentLength
 	if total <= 0 {
@@ -267,5 +270,23 @@ func downloadSingle(
 		return fmt.Errorf("重命名下载包失败: %w", err)
 	}
 	cleanupTmp = false
+	return nil
+}
+
+// VerifyPEExecutable checks that a downloaded single-file Windows binary starts with the PE 'MZ' header.
+func VerifyPEExecutable(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	var magic [2]byte
+	if _, err := io.ReadFull(f, magic[:]); err != nil {
+		return fmt.Errorf("读取可执行文件头失败: %w", err)
+	}
+	if magic[0] != 'M' || magic[1] != 'Z' {
+		return fmt.Errorf("下载文件不是有效的 Windows 可执行程序（缺少 MZ 文件头）")
+	}
 	return nil
 }

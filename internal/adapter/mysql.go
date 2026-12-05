@@ -84,6 +84,10 @@ func (a *MySQLAdapter) EnsureInitialized(ctx context.Context, inst ResolvedInsta
 }
 
 func (a *MySQLAdapter) PrepareConfigBeforeStart(inst ResolvedInstance) error {
+	return prepareMySQLStyleIni(inst)
+}
+
+func prepareMySQLStyleIni(inst ResolvedInstance) error {
 	if err := config.EnsureDir(inst.ResolvedDataPath); err != nil {
 		return err
 	}
@@ -162,7 +166,11 @@ func (a *MySQLAdapter) BuildStartCmd(inst ResolvedInstance) (*exec.Cmd, error) {
 }
 
 func (a *MySQLAdapter) CheckReady(ctx context.Context, inst ResolvedInstance) error {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+	return tcpCheckReady(ctx, inst.Port)
+}
+
+func tcpCheckReady(ctx context.Context, port int) error {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	dialer := net.Dialer{Timeout: 400 * time.Millisecond}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {

@@ -11,21 +11,29 @@ import (
 	"gopkg.in/ini.v1"
 )
 
-// FormConfig exposes common editable settings for both MySQL and Redis in the Config Drawer.
+// FormConfig exposes common editable settings for supported engines in the Config Drawer.
 type FormConfig struct {
 	Engine      string `json:"engine"`
 	Port        int    `json:"port"`
 	BindAddress string `json:"bindAddress"`
 
-	// MySQL fields
+	// MySQL / MariaDB fields
 	CharacterSetServer   string `json:"characterSetServer"`
 	MaxConnections       int    `json:"maxConnections"`
 	InnodbBufferPoolSize string `json:"innodbBufferPoolSize"`
+
+	// PostgreSQL fields
+	SharedBuffers string `json:"sharedBuffers"`
 
 	// Redis fields
 	RequirePass string `json:"requirePass"`
 	AppendOnly  bool   `json:"appendOnly"`
 	MaxMemory   string `json:"maxMemory"`
+
+	// MinIO fields
+	ConsolePort  int    `json:"consolePort"`
+	RootUser     string `json:"rootUser"`
+	RootPassword string `json:"rootPassword"`
 }
 
 // ReadFormConfig ensures a config file exists and reads key parameters into FormConfig.
@@ -50,7 +58,7 @@ func ReadFormConfig(inst ResolvedInstance) (FormConfig, error) {
 	}
 
 	switch inst.Engine {
-	case "mysql":
+	case "mysql", "mariadb":
 		cfg, err := ini.LoadSources(ini.LoadOptions{
 			AllowBooleanKeys:         true,
 			IgnoreInlineComment:      true,
@@ -69,6 +77,72 @@ func ReadFormConfig(inst ResolvedInstance) (FormConfig, error) {
 		form.CharacterSetServer = sec.Key("character-set-server").MustString("utf8mb4")
 		form.MaxConnections = sec.Key("max_connections").MustInt(200)
 		form.InnodbBufferPoolSize = sec.Key("innodb_buffer_pool_size").MustString("128M")
+		return form, nil
+
+	case "postgresql":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return FormConfig{}, fmt.Errorf("读取 postgresql.conf 失败: %w", err)
+		}
+		form.MaxConnections = 100
+		form.SharedBuffers = "128MB"
+		for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			eq := strings.IndexByte(trimmed, '=')
+			if eq <= 0 {
+				continue
+			}
+			k := strings.ToLower(strings.TrimSpace(trimmed[:eq]))
+			v := strings.Trim(strings.TrimSpace(strings.SplitN(trimmed[eq+1:], "#", 2)[0]), `'"`)
+			switch k {
+			case "port":
+				if p, convErr := strconv.Atoi(v); convErr == nil && p > 0 {
+					form.Port = p
+				}
+			case "listen_addresses":
+				form.BindAddress = v
+			case "max_connections":
+				if mc, convErr := strconv.Atoi(v); convErr == nil && mc > 0 {
+					form.MaxConnections = mc
+				}
+			case "shared_buffers":
+				form.SharedBuffers = v
+			}
+		}
+		return form, nil
+
+	case "mongodb":
+		p, b, _, _ := parseMongoConfigHints(inst.ResolvedConfigPath)
+		if p > 0 {
+			form.Port = p
+		}
+		if b != "" {
+			form.BindAddress = b
+		}
+		return form, nil
+
+	case "minio":
+		envMap := readMinIOEnv(inst.ResolvedConfigPath)
+		if addr := envMap["MINIO_ADDRESS"]; addr != "" {
+			if p := parsePortFromAddr(addr, 0); p > 0 {
+				form.Port = p
+			}
+			if idx := strings.LastIndex(addr, ":"); idx > 0 {
+				form.BindAddress = strings.TrimSpace(addr[:idx])
+			}
+		}
+		form.ConsolePort = parsePortFromAddr(envMap["MINIO_CONSOLE_ADDRESS"], 9001)
+		form.RootUser = envMap["MINIO_ROOT_USER"]
+		if form.RootUser == "" {
+			form.RootUser = "minioadmin"
+		}
+		form.RootPassword = envMap["MINIO_ROOT_PASSWORD"]
+		if form.RootPassword == "" {
+			form.RootPassword = "minioadmin"
+		}
 		return form, nil
 
 	case "redis":
@@ -131,7 +205,7 @@ func WriteFormConfig(inst ResolvedInstance, form FormConfig) error {
 	}
 
 	switch inst.Engine {
-	case "mysql":
+	case "mysql", "mariadb":
 		cfg, err := ini.LoadSources(ini.LoadOptions{
 			AllowBooleanKeys:         true,
 			IgnoreInlineComment:      true,
@@ -159,6 +233,51 @@ func WriteFormConfig(inst ResolvedInstance, form FormConfig) error {
 			return err
 		}
 		return config.WriteFileAtomic(inst.ResolvedConfigPath, buf.Bytes(), 0o644)
+
+	case "postgresql":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return fmt.Errorf("读取 postgresql.conf 失败: %w", err)
+		}
+		updates := map[string]string{
+			"port":             strconv.Itoa(form.Port),
+			"listen_addresses": quotePGValue(bindAddr),
+		}
+		if form.MaxConnections > 0 {
+			updates["max_connections"] = strconv.Itoa(form.MaxConnections)
+		}
+		if sb := strings.TrimSpace(form.SharedBuffers); sb != "" {
+			updates["shared_buffers"] = sb
+		}
+		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(upsertPGConfKeys(string(raw), updates)), 0o644)
+
+	case "mongodb":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return fmt.Errorf("读取 mongod.cfg 失败: %w", err)
+		}
+		updated := upsertMongoYAML(string(raw), map[string]map[string]string{
+			"net": {
+				"port":   strconv.Itoa(form.Port),
+				"bindIp": bindAddr,
+			},
+		})
+		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(updated), 0o644)
+
+	case "minio":
+		consolePort := form.ConsolePort
+		if consolePort <= 0 || consolePort > 65535 || consolePort == form.Port {
+			consolePort = form.Port + 1
+		}
+		rootUser := strings.TrimSpace(form.RootUser)
+		if rootUser == "" {
+			rootUser = "minioadmin"
+		}
+		rootPass := strings.TrimSpace(form.RootPassword)
+		if rootPass == "" {
+			rootPass = "minioadmin"
+		}
+		return writeMinIOEnvFile(inst.ResolvedConfigPath, bindAddr, form.Port, consolePort, rootUser, rootPass)
 
 	case "redis":
 		raw, err := os.ReadFile(inst.ResolvedConfigPath)
@@ -267,7 +386,7 @@ func SaveRawConfig(inst ResolvedInstance, rawContent string) (port int, bindAddr
 	}
 
 	switch inst.Engine {
-	case "mysql":
+	case "mysql", "mariadb":
 		cfg, loadErr := ini.LoadSources(ini.LoadOptions{
 			AllowBooleanKeys:         true,
 			IgnoreInlineComment:      true,
@@ -279,6 +398,76 @@ func SaveRawConfig(inst ResolvedInstance, rawContent string) (port int, bindAddr
 		sec := cfg.Section("mysqld")
 		port = sec.Key("port").MustInt(inst.Port)
 		bindAddr = strings.TrimSpace(sec.Key("bind-address").String())
+
+	case "postgresql":
+		port = inst.Port
+		for _, line := range strings.Split(strings.ReplaceAll(rawContent, "\r\n", "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			if eq := strings.IndexByte(trimmed, '='); eq > 0 {
+				k := strings.ToLower(strings.TrimSpace(trimmed[:eq]))
+				v := strings.Trim(strings.TrimSpace(strings.SplitN(trimmed[eq+1:], "#", 2)[0]), `'"`)
+				if k == "port" {
+					if p, convErr := strconv.Atoi(v); convErr == nil && p > 0 && p <= 65535 {
+						port = p
+					}
+				} else if k == "listen_addresses" {
+					bindAddr = v
+				}
+			}
+		}
+
+	case "mongodb":
+		port = inst.Port
+		curSec := ""
+		for _, line := range strings.Split(strings.ReplaceAll(rawContent, "\r\n", "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			indent := len(line) - len(strings.TrimLeft(line, " \t"))
+			if indent == 0 && strings.HasSuffix(trimmed, ":") {
+				curSec = strings.TrimSuffix(trimmed, ":")
+				continue
+			}
+			if curSec == "net" && indent > 0 {
+				parts := strings.SplitN(trimmed, ":", 2)
+				if len(parts) == 2 {
+					k := strings.TrimSpace(parts[0])
+					v := strings.Trim(strings.TrimSpace(parts[1]), `"'`)
+					if k == "port" {
+						if p, convErr := strconv.Atoi(v); convErr == nil && p > 0 && p <= 65535 {
+							port = p
+						}
+					} else if k == "bindIp" {
+						bindAddr = v
+					}
+				}
+			}
+		}
+
+	case "minio":
+		port = inst.Port
+		for _, line := range strings.Split(strings.ReplaceAll(rawContent, "\r\n", "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			if eq := strings.IndexByte(trimmed, '='); eq > 0 {
+				k := strings.ToUpper(strings.TrimSpace(trimmed[:eq]))
+				v := strings.Trim(strings.TrimSpace(trimmed[eq+1:]), `"'`)
+				if k == "MINIO_ADDRESS" {
+					if p := parsePortFromAddr(v, 0); p > 0 {
+						port = p
+					}
+					if idx := strings.LastIndex(v, ":"); idx > 0 {
+						bindAddr = strings.TrimSpace(v[:idx])
+					}
+				}
+			}
+		}
 
 	case "redis":
 		port = inst.Port

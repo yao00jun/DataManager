@@ -47,7 +47,7 @@ export function EffectiveBackupDir(dirPath: string, instanceID: string): $Cancel
 }
 
 /**
- * ExportMySQL runs mysqldump on a running MySQL instance into <outputDir>/<engine-version> (e.g. backups/mysql-8.4.13.1).
+ * ExportMySQL runs mysqldump/mariadb-dump/pg_dump on a running SQL instance into <outputDir>/<engine-version>.
  */
 export function ExportMySQL(req: $models.ExportMySQLRequest): $CancellablePromise<$models.BackupRecord> {
     return $Call.ByID(4260888113, req);
@@ -69,14 +69,14 @@ export function ListBackups(dirPath: string, instanceID: string): $CancellablePr
 }
 
 /**
- * ListMySQLDatabases enumerates user and system databases on a running MySQL instance.
+ * ListMySQLDatabases enumerates user and system databases on a running SQL instance (mysql/mariadb/postgresql).
  */
 export function ListMySQLDatabases(instanceID: string, password: string): $CancellablePromise<adapter$0.MySQLDatabasesResult> {
     return $Call.ByID(285858095, instanceID, password);
 }
 
 /**
- * RestoreMySQL imports a .sql or .sql.gz file into a running MySQL instance.
+ * RestoreMySQL imports a .sql or .sql.gz file into a running SQL instance (mysql/mariadb/postgresql).
  */
 export function RestoreMySQL(req: $models.RestoreMySQLRequest): $CancellablePromise<void> {
     return $Call.ByID(774185915, req);

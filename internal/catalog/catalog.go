@@ -18,18 +18,20 @@ import (
 
 // Item describes one downloadable portable package in the software catalog.
 type Item struct {
-	ID          string   `json:"id"`
-	Engine      string   `json:"engine"`
-	Version     string   `json:"version"`
-	DisplayName string   `json:"displayName"`
-	Description string   `json:"description"`
-	Arch        string   `json:"arch"`
-	SizeBytes   int64    `json:"sizeBytes"`
-	SHA256      string   `json:"sha256"`
-	URLs        []string `json:"urls"`
-	DefaultPort int      `json:"defaultPort"`
-	StripTopDir bool     `json:"stripTopDir"`
-	Recommended bool     `json:"recommended"`
+	ID            string   `json:"id"`
+	Engine        string   `json:"engine"`
+	Version       string   `json:"version"`
+	DisplayName   string   `json:"displayName"`
+	Description   string   `json:"description"`
+	Arch          string   `json:"arch"`
+	SizeBytes     int64    `json:"sizeBytes"`
+	SHA256        string   `json:"sha256"`
+	URLs          []string `json:"urls"`
+	DefaultPort   int      `json:"defaultPort"`
+	StripTopDir   bool     `json:"stripTopDir"`
+	PackageFormat string   `json:"packageFormat,omitempty"` // "zip" (default) | "exe"
+	BinaryName    string   `json:"binaryName,omitempty"`    // target filename when PackageFormat == "exe"
+	Recommended   bool     `json:"recommended"`
 }
 
 // Store manages the software catalog with embedded defaults and optional remote refresh cache.

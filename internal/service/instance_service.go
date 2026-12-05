@@ -450,6 +450,43 @@ func resolveClientCLIArgs(existing config.ServiceInstance, resolved adapter.Reso
 			return "", nil, fmt.Errorf("未找到 mysql.exe 客户端: %s", mysqlExe)
 		}
 		return workDir, []string{"mysql.exe", "-h", "127.0.0.1", "-P", strconv.Itoa(existing.Port), "-u", "root"}, nil
+	case "mariadb":
+		workDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
+		exeName := "mariadb.exe"
+		if _, err := os.Stat(filepath.Join(workDir, exeName)); err != nil {
+			if _, mErr := os.Stat(filepath.Join(workDir, "mysql.exe")); mErr == nil {
+				exeName = "mysql.exe"
+			} else {
+				return "", nil, fmt.Errorf("未找到 mariadb.exe 或 mysql.exe 客户端")
+			}
+		}
+		return workDir, []string{exeName, "-h", "127.0.0.1", "-P", strconv.Itoa(existing.Port), "-u", "root"}, nil
+	case "postgresql":
+		workDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
+		psqlExe := filepath.Join(workDir, "psql.exe")
+		if _, err := os.Stat(psqlExe); err != nil {
+			return "", nil, fmt.Errorf("未找到 psql.exe 客户端: %s", psqlExe)
+		}
+		return workDir, []string{"psql.exe", "-h", "127.0.0.1", "-p", strconv.Itoa(existing.Port), "-U", "postgres", "-d", "postgres"}, nil
+	case "mongodb":
+		workDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
+		if _, err := os.Stat(workDir); err != nil {
+			workDir = resolved.ResolvedInstallPath
+		}
+		if _, err := os.Stat(filepath.Join(workDir, "mongosh.exe")); err == nil {
+			return workDir, []string{"mongosh.exe", "--host", "127.0.0.1", "--port", strconv.Itoa(existing.Port)}, nil
+		}
+		if _, err := os.Stat(filepath.Join(workDir, "mongo.exe")); err == nil {
+			return workDir, []string{"mongo.exe", "--host", "127.0.0.1", "--port", strconv.Itoa(existing.Port)}, nil
+		}
+		return "", nil, fmt.Errorf("MongoDB 官方包自 6.0 起不再内置 mongosh.exe，请改用「环境终端」或安装 mongosh")
+	case "minio":
+		workDir := filepath.Dir(resolved.ExePath)
+		mcExe := filepath.Join(workDir, "mc.exe")
+		if _, err := os.Stat(mcExe); err == nil {
+			return workDir, []string{"mc.exe", "--help"}, nil
+		}
+		return "", nil, fmt.Errorf("未找到 MinIO 客户端 mc.exe，请点击卡片上的控制台地址在浏览器管理，或使用「环境终端」")
 	case "redis":
 		workDir := filepath.Dir(resolved.ExePath)
 		cliExe := filepath.Join(workDir, "redis-cli.exe")
@@ -509,6 +546,10 @@ func (s *InstanceService) toView(inst config.ServiceInstance) config.InstanceVie
 	if adp, err := adapter.GetAdapter(inst.Engine); err == nil {
 		connStr = adp.ConnectionString(resolved)
 	}
+	consoleURL := ""
+	if inst.Engine == "minio" {
+		consoleURL = adapter.MinIOConsoleURL(resolved)
+	}
 
 	return config.InstanceView{
 		ServiceInstance:     inst,
@@ -524,6 +565,7 @@ func (s *InstanceService) toView(inst config.ServiceInstance) config.InstanceVie
 		StartedAt:           startedAt,
 		LastError:           lastError,
 		ConnectionString:    connStr,
+		ConsoleURL:          consoleURL,
 	}
 }
 

@@ -27,6 +27,7 @@ import type { FormConfig } from '../../bindings/datamanager/internal/adapter/mod
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import { useAppStore } from '../stores/app'
 import { useInstancesStore } from '../stores/instances'
+import { engineMeta } from '../utils/engine'
 import CodeEditor from './CodeEditor.vue'
 
 const props = defineProps<{
@@ -58,10 +59,21 @@ const form = reactive<FormConfig>({
   characterSetServer: 'utf8mb4',
   maxConnections: 200,
   innodbBufferPoolSize: '128M',
+  sharedBuffers: '128MB',
   requirePass: '',
   appendOnly: false,
   maxMemory: '',
+  consolePort: 9001,
+  rootUser: 'minioadmin',
+  rootPassword: 'minioadmin',
 })
+
+const pgBufferOptions = [
+  { label: '128MB（默认）', value: '128MB' },
+  { label: '256MB', value: '256MB' },
+  { label: '512MB', value: '512MB' },
+  { label: '1GB', value: '1GB' },
+]
 
 const charsetOptions = [
   { label: 'utf8mb4（推荐）', value: 'utf8mb4' },
@@ -190,8 +202,8 @@ async function handleCopyConn() {
             <n-tab-pane name="overview" tab="概览与路径">
               <n-descriptions :column="1" bordered size="small" label-placement="left">
                 <n-descriptions-item label="服务引擎">
-                  <n-tag size="small" :type="instance.engine === 'mysql' ? 'info' : 'error'">
-                    {{ instance.engine.toUpperCase() }} {{ instance.version }}
+                  <n-tag size="small" :type="engineMeta(instance.engine).tagType">
+                    {{ engineMeta(instance.engine).label }} {{ instance.version }}
                   </n-tag>
                 </n-descriptions-item>
                 <n-descriptions-item label="连接串">
@@ -228,7 +240,7 @@ async function handleCopyConn() {
                   </n-radio-group>
                 </n-form-item>
 
-                <template v-if="form.engine === 'mysql'">
+                <template v-if="form.engine === 'mysql' || form.engine === 'mariadb'">
                   <n-form-item label="默认字符集">
                     <n-select
                       v-model:value="form.characterSetServer"
@@ -251,6 +263,50 @@ async function handleCopyConn() {
                       filterable
                       tag
                       style="width: 220px"
+                    />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="form.engine === 'postgresql'">
+                  <n-form-item label="最大连接数">
+                    <n-input-number
+                      v-model:value="form.maxConnections"
+                      :min="10"
+                      :max="10000"
+                      style="width: 180px"
+                    />
+                  </n-form-item>
+                  <n-form-item label="shared_buffers">
+                    <n-select
+                      v-model:value="form.sharedBuffers"
+                      :options="pgBufferOptions"
+                      filterable
+                      tag
+                      style="width: 220px"
+                    />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="form.engine === 'mongodb'">
+                  <n-alert type="info" style="margin-bottom: 12px">
+                    MongoDB 更多存储引擎、副本集或鉴权参数，可切换到右侧「原始配置文件（源码）」编辑 YAML 格式的 mongod.cfg。
+                  </n-alert>
+                </template>
+
+                <template v-else-if="form.engine === 'minio'">
+                  <n-form-item label="Web 控制台端口">
+                    <n-input-number v-model:value="form.consolePort" :min="1" :max="65535" style="width: 180px" />
+                  </n-form-item>
+                  <n-form-item label="管理员账号">
+                    <n-input v-model:value="form.rootUser" placeholder="默认 minioadmin" style="max-width: 260px" />
+                  </n-form-item>
+                  <n-form-item label="管理员密码">
+                    <n-input
+                      v-model:value="form.rootPassword"
+                      type="password"
+                      show-password-on="click"
+                      placeholder="不少于 8 位（默认 minioadmin）"
+                      style="max-width: 260px"
                     />
                   </n-form-item>
                 </template>

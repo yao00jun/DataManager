@@ -2,22 +2,22 @@
 
 **DataManager** 是一款专为 Windows 10 / Windows 11（x64）打造的**轻量级、纯绿色便携版开源数据库与缓存服务管家**，基于 `Wails v3 + Go + Vue 3 + TypeScript + Naive UI` 构建。
 
-无需系统安装向导、不写 Windows 注册表、不污染全局环境变量，即可在一台电脑甚至随身移动硬盘上同时管理多版本 **MySQL** 与 **Redis**。
+无需系统安装向导、不写 Windows 注册表、不污染全局环境变量，即可在一台电脑甚至随身移动硬盘上同时管理多版本 **MySQL、MariaDB、PostgreSQL、MongoDB、Redis 与 MinIO**。
 
 ---
 
-## 核心特性（v0.3.0）
+## 核心特性（v0.4.0）
 
 - **纯绿色便携与自定义路径**：
   - 位于主程序根目录内的路径自动以相对路径保存，整体复制或改盘符后再次启动依然可用；
   - 支持自定义默认安装目录、默认备份目录，也可在安装或导入单个实例时指定跨盘符目录与独立 `DataDir`。
 - **在线软件仓库与本地包导入**：
-  - 内置 `MySQL 8.4.13.1 LTS`、`MySQL 8.0.46`、`MySQL 5.7.44` 官方绿色包及 `Redis 8.12.1`、`7.4.7`、`5.0.14.1` Windows 开源构建包清单；
+  - 内置 **MySQL**（8.4 LTS / 8.0 / 5.7）、**MariaDB**（11.4 LTS / 10.11 LTS）、**PostgreSQL**（17.4 / 16.8）、**MongoDB**（8.0 / 7.0）、**Redis**（8.12 / 7.4 / 5.0）与 **MinIO** 开源社区版，支持 `.zip` 解压与单 `.exe` 校验部署；
   - 支持系统代理与手动 HTTP 代理、下载取消、SHA256 校验与 ZipSlip 安全解压；
-  - 支持直接导入电脑本地已解压的 MySQL / Redis 文件夹。
+  - 支持自动识别并导入电脑本地已解压的任意上述 6 类服务文件夹。
 - **服务生命周期与安全托管**：
-  - MySQL 首次启动自动执行 `--initialize-insecure` 初始化，优先通过 `mysqladmin shutdown` 优雅停止；
-  - Redis 支持密码 `PING` 探测与 `SHUTDOWN SAVE` 存盘退出，兼容带路径或相对配置传参；
+  - MySQL / MariaDB 自动初始化与 `mysqladmin` / `mariadb-admin` 优雅停止；PostgreSQL 自动 `initdb`（UTF8 + `locale=C`）与 `pg_ctl -m fast` 停机；Redis 支持 `PING` 与 `SHUTDOWN SAVE`；MongoDB 与 MinIO 支持秒级进程托管；
+  - MinIO 卡片直接展示 S3 API 端点与一键跳转浏览器 **“控制台”** 按钮；
   - 启动前自动探测端口占用，配合 Windows Job Object 托管进程树，退出主程序“停止服务并退出”后不留后台僵尸进程。
 - **项目服务组一键批启停（M5）**：
   - 按业务项目自由组合 MySQL 与 Redis 实例，支持设定启动顺序与“端口互斥自动切换”（例如在同一 `3306` 端口上从 MySQL 8.4 一键切换为 MySQL 5.7）；

@@ -210,3 +210,28 @@
 - [x] **单实例终端验证**：分别打开 MySQL 8.4 与 MySQL 5.7 的环境终端，执行 `where mysql` / `mysql --version` 与直接打开外部普通终端对比，仅新开环境终端切换至对应版本，且系统永久 `PATH` 未被修改。
 - [x] **服务组联合注入与工作目录验证**：在含 MySQL + Redis 的项目服务组点击打开环境终端，同一窗口内 `mysql --version` 与 `redis-cli --version` 均已就绪，且默认位于设定的项目工作目录。
 - [x] **CMD / PowerShell 与片段复制验证**：PowerShell 模式与复制出的 `PATH` 切换片段均支持含空格或中文路径的目录，在已有终端粘贴后版本切换立即生效。
+
+---
+
+## 9. v0.4.0（M8）多引擎适配器扩展需求与验收（PostgreSQL / MariaDB / MongoDB / MinIO）
+
+### 9.1 新增支持引擎与核心能力
+- **MariaDB（`mariadb`，默认端口 `3306`）**：
+  - 软件仓库内置 MariaDB `11.4.5 LTS` / `10.11.11 LTS` Windows 绿色包；支持本地目录自动识别（优先区分 `MariaDB` 特征，不与 MySQL 混淆）；
+  - 首次启动自动运行 `mariadb-install-db.exe` 初始化数据目录，支持 `my.ini` 表单与源码双模式配置、`mariadb-admin.exe shutdown` 优雅停止、`mariadb.exe` 命令行客户端、以及与 MySQL 同等完整的 `.sql`/`.sql.gz` 版本隔离备份与还原。
+- **PostgreSQL（`postgresql`，默认端口 `5432`）**：
+  - 软件仓库内置 PostgreSQL `17.4` / `16.8` EDB 官方二进制绿色包；首次启动自动执行 `initdb.exe`（`UTF8` + `postgres` 默认超级用户，保持外置 `postgresql.conf` 与独立 `data/`）；
+  - 支持 `pg_ctl.exe -m fast` 优雅停止、`psql.exe` 命令行客户端、`postgresql.conf` 表单/源码编辑、环境变量终端 `PATH` 注入，以及 `pg_dump.exe` / `psql.exe` 的 SQL 备份与还原。
+- **MongoDB（`mongodb`，默认端口 `27017`）**：
+  - 软件仓库内置 MongoDB Community `8.0.4` / `7.0.15` Windows 绿色包；自动生成并维护 YAML 格式 `mongod.cfg`（含 `storage.dbPath`、`systemLog.path`、`net.port`、`net.bindIp`）；
+  - 支持端口/绑定地址配置表单与 YAML 源码编辑、优雅停止、及工具目录 `PATH` 注入。
+- **MinIO（`minio`，默认 API 端口 `9000` / 控制台端口 `9001`）**：
+  - 软件仓库内置社区开源版 `MinIO RELEASE.2025-09-07` Windows 单文件绿色二进制，下载器兼容单 `.exe` 直链安装；
+  - 自动生成并读取 `minio.env`（默认账号密码 `minioadmin / minioadmin`、自定义 Console 端口与访问地址），支持 `/minio/health/live` 就绪探活、网页控制台直达链接展示、环境变量终端（含可选 `mc.exe` 客户端）注入。
+- **全系统无缝协同**：四大新引擎均可与现有 MySQL、Redis 一样加入 **项目服务组（M5）**、使用 **临时终端 PATH 一键切换（M7）**，并保持双态便携相对路径与 Job Object 防孤儿退出。
+
+### 9.2 M8 验收标准
+- [x] **目录识别与本地导入**：导入本地 MariaDB / PostgreSQL / MongoDB / MinIO 目录均能通过“自动识别”准确识别引擎、版本与默认端口。
+- [x] **生命周期与配置编辑器**：四类引擎的配置表单读取/保存及原文件编辑正常，各自独立单元测试（配置生成、就绪命令、环境变量、命令构建）全部通过。
+- [x] **仓库下载与单文件 `.exe` 兼容**：软件仓库支持按 6 种引擎筛选展示；MinIO 单 `.exe` 安装路径校验与 HTTP 探活逻辑通过测试；全量单测与 `wails3 build` 零报错。
+- [x] **真机实测验收**：已完成新增引擎下载/导入、启停、配置编辑、MinIO Web 控制台与日志/服务组联动真机验收确认。

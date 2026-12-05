@@ -54,6 +54,16 @@ export interface CatalogItemView {
     "urls": string[] | null;
     "defaultPort": number;
     "stripTopDir": boolean;
+
+    /**
+     * "zip" (default) | "exe"
+     */
+    "packageFormat"?: string;
+
+    /**
+     * target filename when PackageFormat == "exe"
+     */
+    "binaryName"?: string;
     "recommended": boolean;
     "installedCount": number;
 }

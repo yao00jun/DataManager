@@ -27,14 +27,21 @@ func resolveInstanceToolDir(paths config.AppPaths, inst config.ServiceInstance) 
 	resolved := adapter.ResolveInstance(paths, inst)
 	var candidate string
 	switch strings.ToLower(strings.TrimSpace(inst.Engine)) {
-	case "mysql":
+	case "mysql", "mariadb", "postgresql":
 		binDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
 		if dirExists(binDir) {
 			candidate = binDir
 		} else {
 			candidate = resolved.ResolvedInstallPath
 		}
-	case "redis":
+	case "mongodb":
+		binDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
+		if dirExists(binDir) {
+			candidate = binDir
+		} else {
+			candidate = resolved.ResolvedInstallPath
+		}
+	case "redis", "minio":
 		exeDir := filepath.Dir(resolved.ExePath)
 		if resolved.ExePath != "" && dirExists(exeDir) {
 			candidate = exeDir

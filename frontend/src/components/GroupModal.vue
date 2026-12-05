@@ -20,6 +20,7 @@ import type { ServiceGroupView } from '../../bindings/datamanager/internal/servi
 import { useAppStore } from '../stores/app'
 import { useGroupsStore } from '../stores/groups'
 import { useInstancesStore } from '../stores/instances'
+import { engineMeta } from '../utils/engine'
 
 const props = defineProps<{
   show: boolean
@@ -182,8 +183,8 @@ async function handleSave() {
               @update:checked="(val) => toggleInstance(inst.id, val)"
             >
               <n-space align="center" :size="6">
-                <n-tag size="tiny" :type="inst.engine === 'mysql' ? 'info' : 'error'">
-                  {{ inst.engine.toUpperCase() }}
+                <n-tag size="tiny" :type="engineMeta(inst.engine).tagType">
+                  {{ engineMeta(inst.engine).label }}
                 </n-tag>
                 <span>{{ inst.name }}</span>
                 <n-tag size="tiny" :bordered="false">:{{ inst.port }}</n-tag>

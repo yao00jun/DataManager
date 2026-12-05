@@ -73,19 +73,21 @@ func (s *BackupService) DefaultBackupDir() string {
 	return config.ResolvePath(s.paths.AppRoot, st.DefaultBackupDir)
 }
 
-// ListMySQLDatabases enumerates user and system databases on a running MySQL instance.
+// ListMySQLDatabases enumerates user and system databases on a running SQL instance (mysql/mariadb/postgresql).
 func (s *BackupService) ListMySQLDatabases(instanceID string, password string) (adapter.MySQLDatabasesResult, error) {
-	inst, resolved, err := s.requireRunningEngine(instanceID, "mysql")
+	inst, resolved, err := s.requireRunningEngine(instanceID, "mysql", "mariadb", "postgresql")
 	if err != nil {
 		return adapter.MySQLDatabasesResult{}, err
 	}
-	_ = inst
+	if inst.Engine == "postgresql" {
+		return adapter.ListPostgresDatabases(context.Background(), resolved, password)
+	}
 	return adapter.ListMySQLDatabases(context.Background(), resolved, password)
 }
 
-// ExportMySQL runs mysqldump on a running MySQL instance into <outputDir>/<engine-version> (e.g. backups/mysql-8.4.13.1).
+// ExportMySQL runs mysqldump/mariadb-dump/pg_dump on a running SQL instance into <outputDir>/<engine-version>.
 func (s *BackupService) ExportMySQL(req ExportMySQLRequest) (BackupRecord, error) {
-	inst, resolved, err := s.requireRunningEngine(req.InstanceID, "mysql")
+	inst, resolved, err := s.requireRunningEngine(req.InstanceID, "mysql", "mariadb", "postgresql")
 	if err != nil {
 		return BackupRecord{}, err
 	}
@@ -111,20 +113,26 @@ func (s *BackupService) ExportMySQL(req ExportMySQLRequest) (BackupRecord, error
 	}
 
 	verTag := sanitizeVersionPart(inst.Version)
-	prefix := fmt.Sprintf("mysql_%d", inst.Port)
+	prefix := fmt.Sprintf("%s_%d", inst.Engine, inst.Port)
 	if verTag != "" {
-		prefix = fmt.Sprintf("mysql_%s_%d", verTag, inst.Port)
+		prefix = fmt.Sprintf("%s_%s_%d", inst.Engine, verTag, inst.Port)
 	}
 	fileName := fmt.Sprintf("%s_%s_%s%s", prefix, scopeTag, stamp, ext)
 	outPath := filepath.Join(outDir, fileName)
 
-	size, err := adapter.DumpMySQL(context.Background(), resolved, adapter.DumpMySQLOptions{
+	dumpOpts := adapter.DumpMySQLOptions{
 		Databases:    req.Databases,
 		SchemaOnly:   req.SchemaOnly,
 		CompressGzip: req.CompressGzip,
 		Password:     req.Password,
 		OutputPath:   outPath,
-	})
+	}
+	var size int64
+	if inst.Engine == "postgresql" {
+		size, err = adapter.DumpPostgres(context.Background(), resolved, dumpOpts)
+	} else {
+		size, err = adapter.DumpMySQL(context.Background(), resolved, dumpOpts)
+	}
 	if err != nil {
 		return BackupRecord{}, err
 	}
@@ -138,17 +146,21 @@ func (s *BackupService) ExportMySQL(req ExportMySQLRequest) (BackupRecord, error
 	}, nil
 }
 
-// RestoreMySQL imports a .sql or .sql.gz file into a running MySQL instance.
+// RestoreMySQL imports a .sql or .sql.gz file into a running SQL instance (mysql/mariadb/postgresql).
 func (s *BackupService) RestoreMySQL(req RestoreMySQLRequest) error {
-	_, resolved, err := s.requireRunningEngine(req.InstanceID, "mysql")
+	inst, resolved, err := s.requireRunningEngine(req.InstanceID, "mysql", "mariadb", "postgresql")
 	if err != nil {
 		return err
 	}
-	return adapter.RestoreMySQL(context.Background(), resolved, adapter.RestoreMySQLOptions{
+	opts := adapter.RestoreMySQLOptions{
 		FilePath: req.FilePath,
 		TargetDB: req.TargetDB,
 		Password: req.Password,
-	})
+	}
+	if inst.Engine == "postgresql" {
+		return adapter.RestorePostgres(context.Background(), resolved, opts)
+	}
+	return adapter.RestoreMySQL(context.Background(), resolved, opts)
 }
 
 // BackupRedis triggers BGSAVE on a running Redis instance and copies the RDB snapshot into <outputDir>/<engine-version>.
@@ -259,7 +271,7 @@ func (s *BackupService) ListBackups(dirPath string, instanceID string) ([]Backup
 			default:
 				continue
 			}
-			if engineFilter == "mysql" && kind == "rdb" {
+			if (engineFilter == "mysql" || engineFilter == "mariadb" || engineFilter == "postgresql") && kind == "rdb" {
 				continue
 			}
 			if engineFilter == "redis" && kind != "rdb" {
@@ -355,13 +367,20 @@ func (s *BackupService) DeleteBackupFile(filePath string) error {
 	return os.Remove(cleaned)
 }
 
-func (s *BackupService) requireRunningEngine(instanceID string, expectedEngine string) (config.ServiceInstance, adapter.ResolvedInstance, error) {
+func (s *BackupService) requireRunningEngine(instanceID string, allowedEngines ...string) (config.ServiceInstance, adapter.ResolvedInstance, error) {
 	inst, ok := s.instStore.GetByID(instanceID)
 	if !ok {
 		return config.ServiceInstance{}, adapter.ResolvedInstance{}, fmt.Errorf("未找到指定实例: %s", instanceID)
 	}
-	if inst.Engine != expectedEngine {
-		return config.ServiceInstance{}, adapter.ResolvedInstance{}, fmt.Errorf("该操作仅支持 %s 实例", expectedEngine)
+	allowed := false
+	for _, eng := range allowedEngines {
+		if inst.Engine == eng {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return config.ServiceInstance{}, adapter.ResolvedInstance{}, fmt.Errorf("该操作仅支持 %s 实例", strings.Join(allowedEngines, "/"))
 	}
 	if s.procMgr != nil {
 		st := s.procMgr.Snapshot(instanceID)

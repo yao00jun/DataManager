@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v0.3.0`（`P0`、`M0`–`M7`）全部里程碑与真机实测均已验收通过！**  
-> **最后更新**：2026-12-06 03:07
+> **当前阶段**：**`v0.4.0`（`P0`、`M0`–`M8` 含六大引擎全栈能力）全部里程碑与真机实测均已验收通过！**  
+> **最后更新**：2026-12-06 03:53
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v0.3.0`（含 M7 临时终端 `PATH` 一键切换）已全面完成编码、全量单元测试、编译打包与真机实测验收。**
-- **当前下一步**：可将当前 `v0.3.0` 提交本地 Git 标签归档并导出绿色发布压缩包，或继续规划下一项扩展功能（如定时自动备份、PostgreSQL / MariaDB / MongoDB 适配器）。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.31 MB`）。
+- **当前状态**：**`v0.4.0`（新增 MariaDB / PostgreSQL / MongoDB / MinIO 四引擎与 Windows 最佳实践调优）已完成全量测试、编译与真机验收。**
+- **当前下一步**：可将 `v0.4.0` 提交本地 Git 标签并生成新版便携发布包；或继续规划下一项特性（如定时自动备份、多实例监控指标面板）。
+- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.44 MB`）。
 
 ---
 
@@ -34,6 +34,7 @@
 | **M5** | 项目服务组一键批启停 | `data/groups.json` 分组编排、按序批启停、端口互斥切换、托盘快捷组菜单 | ✅ 已完成 | 100% | 全量单测 + 驾驶员真机验收通过 |
 | **M6** | 软件版本隔离备份与还原 | 按 `<engine>-<version>` 隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | ✅ 已完成 | 100% | 全量单测 + 版本隔离与库列表刷新真机验收通过 |
 | **M7** | 临时终端 PATH 一键切换 | 单实例/服务组前置 `PATH` 环境终端、CMD/PowerShell 双壳、复制 `PATH` 命令 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M8** | 四引擎扩展适配器 | 新增 PostgreSQL / MariaDB / MongoDB / MinIO 适配器、下载安装与全链路协同 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 
 ---
 
@@ -111,6 +112,7 @@
 | B-04 | M4 终验 | 缩入托盘后二次双击唤起原窗口出现黑屏 | ✅ 已修复 | 改用 Wails v3 原生 `SingleInstanceOptions`，由主进程内 `ShowMainWindow()` 同步恢复 WebView2 |
 | B-05 | M6 联测 | 历史备份未按软件与版本隔离，Redis 与 MySQL 5.7 列表出现 MySQL 8.4 备份 | ✅ 已修复 | `BackupService` 按 `<engine>-<version>`（同版本多实例附端口/ID 后缀）分目录读写，前端按 `instance.id` 独立过滤展示 |
 | B-06 | M6 联测 | MySQL 仅含系统库时点击“刷新库列表”无反馈且未展示库状态 | ✅ 已修复 | `ListMySQLDatabases` 分离 `stdout`/`stderr` 并同时返回业务库与系统库；抽屉显示已连接徽标、系统库标签与刷新提示 |
+| B-07 | M8 联测 | MinIO 单文件无 CLI 客户端且停止等待 10s 超时；PostgreSQL 中文环境 `initdb` 编码风险 | ✅ 已修复 | MinIO 卡片 `CLI` 改为浏览器直达 **“控制台”** 按钮、分离纯净 API 地址并引入 `ErrTerminateViaJob` 秒停；PostgreSQL 改用 `-E UTF8 --locale=C` 与 `lc_messages='C'` |
 
 ### 暂存想法（Growth Tracks / 后续迭代候选）
 - 支持 MariaDB、PostgreSQL、MongoDB、MinIO 适配器
@@ -139,3 +141,13 @@
 - [x] **M7.2 实例与服务组能力接入 (`InstanceService` + `GroupService` + `groups.go`)**：单实例支持以当前工具 `PATH` 打开 CMD/PowerShell 与复制切换命令；`ServiceGroup` 支持可选 `WorkDir` 并支持为整组同时注入多个成员工具目录后启动环境终端
 - [x] **M7.3 前端界面入口 (`ServicesView` + `GroupModal`)**：服务组弹窗新增可选工作目录设置；服务组卡片与实例卡片接入环境终端下拉/快捷操作（支持 CMD、PowerShell、复制 PowerShell/CMD 切换脚本）
 - [x] **M7.4 编译与真机验收**：已跑通 `go test -count=1 ./...` 与 `wails3 build`（`13.31 MB`），驾驶员已在真机完成单实例、服务组工作目录及 CMD/PowerShell/片段复制全项验收
+
+---
+
+## 8. v0.4.0 迭代阶段：M8 多引擎适配器扩展（PostgreSQL / MariaDB / MongoDB / MinIO）
+
+- [x] **M8.1 四个引擎适配器实现 (`mariadb.go`, `postgres.go`, `mongodb.go`, `minio.go`)**：完整实现目录路径解析、`EnsureInitialized`、`PrepareConfigBeforeStart`、`BuildStartCmd`、`CheckReady`、`GracefulStop`、`ConnectionString`
+- [x] **M8.2 目录识别、配置表单与备份/CLI/环境终端扩展 (`detect.go`, `config_editor.go`, `backup.go`, `instance_service.go`, `env_terminal.go`)**：支持 6 引擎自动识别与导入、各自核心参数表单与源码编辑器（`my.ini` / `postgresql.conf` / `mongod.cfg` / `minio.env`）、`mariadb`/`psql` CLI 启动与环境终端注入、MariaDB/PostgreSQL SQL 导出还原
+- [x] **M8.3 仓库清单与单二进制下载兼容 (`catalog.default.json`, `downloader`, `CatalogService`)**：录入已实测可达的 MariaDB 11.4/10.11、PostgreSQL 17/16、MongoDB 8.0/7.0、MinIO 社区开源版包源；支持单 `.exe` 直接下载验证与安装注册
+- [x] **M8.4 前端 6 引擎视图协同 (`CatalogView`, `ServicesView`, `ImportLocalModal`, `ConfigDrawer`, `BackupDrawer`)**：完善筛选标签、引擎配色徽章、差异化配置项表单、MinIO 控制台提示与 SQL/Redis 备份入口适配
+- [x] **M8.5 全量单测、`wails3 build` 与真机验收**：已跑通全量测试与 `wails3 build`（`13.44 MB`），完成 MinIO 网页控制台直达/秒停及四引擎真机实测验收

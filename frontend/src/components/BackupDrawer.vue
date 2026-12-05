@@ -33,6 +33,7 @@ import type { InstanceView } from '../../bindings/datamanager/internal/config/mo
 import type { BackupRecord } from '../../bindings/datamanager/internal/service/models'
 import { useAppStore } from '../stores/app'
 import { useBackupStore } from '../stores/backup'
+import { engineMeta, isSQLEngine } from '../utils/engine'
 
 const props = defineProps<{
   show: boolean
@@ -103,7 +104,7 @@ async function handleOpenIsolatedBackupDir() {
 }
 
 async function fetchMySQLDBs(manual = false) {
-  if (!props.instance || props.instance.engine !== 'mysql' || !isRunning.value) return
+  if (!props.instance || !isSQLEngine(props.instance.engine) || !isRunning.value) return
   loadingDBs.value = true
   dbLoadError.value = ''
   try {
@@ -119,7 +120,7 @@ async function fetchMySQLDBs(manual = false) {
         )
       } else {
         message.info(
-          `已连接 MySQL：当前暂无自建业务库（仅检测到 ${res.systemDatabases.length} 个系统库）`
+          `已连接 ${engineMeta(props.instance.engine).label}：当前暂无自建业务库（仅检测到 ${res.systemDatabases.length} 个系统库）`
         )
       }
     }
@@ -149,7 +150,7 @@ watch(
       exportForm.outputDir = defDir
     }
     await refreshBackupFiles()
-    if (props.instance.engine === 'mysql' && isRunning.value) {
+    if (isSQLEngine(props.instance.engine) && isRunning.value) {
       void fetchMySQLDBs(false)
     }
   }
@@ -282,16 +283,16 @@ async function handleDeleteFile(rec: BackupRecord) {
         </n-form>
 
         <n-tabs v-model:value="activeTab" type="line" animated>
-          <n-tab-pane name="export" :tab="instance.engine === 'mysql' ? '一键导出 SQL' : '导出 RDB 快照'">
-            <template v-if="instance.engine === 'mysql'">
+          <n-tab-pane name="export" :tab="isSQLEngine(instance.engine) ? '一键导出 SQL' : '导出 RDB 快照'">
+            <template v-if="isSQLEngine(instance.engine)">
               <n-form label-placement="left" label-width="110" size="small">
-                <n-form-item label="root 密码">
+                <n-form-item :label="instance.engine === 'postgresql' ? 'postgres 密码' : 'root 密码'">
                   <n-space align="center">
                     <n-input
                       v-model:value="exportForm.password"
                       type="password"
                       show-password-on="click"
-                      placeholder="空密码请直接留空"
+                      placeholder="无密码（trust/空密）直接留空"
                       style="width: 220px"
                     />
                     <n-button
@@ -310,14 +311,14 @@ async function handleDeleteFile(rec: BackupRecord) {
                 <n-form-item label="选择数据库">
                   <div style="width: 100%">
                     <template v-if="loadingDBs">
-                      <n-text depth="3" style="font-size: 12px">正在连接 MySQL 查询数据库列表...</n-text>
+                      <n-text depth="3" style="font-size: 12px">正在连接数据库查询列表...</n-text>
                     </template>
                     <template v-else-if="dbLoadError">
                       <n-text type="error" style="font-size: 12px; display: block">
                         {{ dbLoadError }}
                       </n-text>
                       <n-text depth="3" style="font-size: 12px">
-                        若修改了 root 密码，请先在上方填写密码再点击「刷新库列表」。
+                        若设置了管理员密码，请先在上方填写后再点击「刷新库列表」。
                       </n-text>
                     </template>
                     <template v-else-if="dbList.length > 0">
@@ -333,7 +334,9 @@ async function handleDeleteFile(rec: BackupRecord) {
                     <template v-else-if="dbLoadedOnce">
                       <n-space vertical :size="6">
                         <n-space align="center" :size="6" wrap>
-                          <n-tag size="small" type="success">已连接 MySQL（端口 {{ instance.port }}）</n-tag>
+                          <n-tag size="small" type="success">
+                            已连接 {{ engineMeta(instance.engine).label }}（端口 {{ instance.port }}）
+                          </n-tag>
                           <n-text depth="2" style="font-size: 12px">当前暂无自建业务库</n-text>
                         </n-space>
                         <n-space v-if="systemDBs.length > 0" align="center" :size="6" wrap>
@@ -402,7 +405,7 @@ async function handleDeleteFile(rec: BackupRecord) {
             </template>
           </n-tab-pane>
 
-          <n-tab-pane v-if="instance.engine === 'mysql'" name="restore" tab="导入还原 SQL">
+          <n-tab-pane v-if="isSQLEngine(instance.engine)" name="restore" tab="导入还原 SQL">
             <n-form label-placement="left" label-width="110" size="small">
               <n-form-item label="SQL 备份文件">
                 <div style="display: flex; gap: 8px; width: 100%">
@@ -417,11 +420,11 @@ async function handleDeleteFile(rec: BackupRecord) {
               <n-form-item label="目标数据库">
                 <n-input
                   v-model:value="restoreForm.targetDb"
-                  placeholder="可选：留空则按 SQL 内 USE/建库语句执行；填写则自动建库并导入"
+                  placeholder="可选：留空按 SQL 内建库语句执行；填写则自动建库并导入"
                 />
               </n-form-item>
 
-              <n-form-item label="root 密码">
+              <n-form-item :label="instance.engine === 'postgresql' ? 'postgres 密码' : 'root 密码'">
                 <n-input
                   v-model:value="restoreForm.password"
                   type="password"
@@ -460,7 +463,7 @@ async function handleDeleteFile(rec: BackupRecord) {
               <n-empty
                 v-if="backupStore.files.length === 0"
                 :description="
-                  instance.engine === 'mysql'
+                  isSQLEngine(instance.engine)
                     ? '当前目录下暂无 .sql / .sql.gz 备份文件'
                     : '当前目录下暂无 .rdb 快照文件'
                 "
@@ -483,7 +486,7 @@ async function handleDeleteFile(rec: BackupRecord) {
 
                 <n-space :size="6">
                   <n-button
-                    v-if="instance.engine === 'mysql' && rec.kind !== 'rdb'"
+                    v-if="isSQLEngine(instance.engine) && rec.kind !== 'rdb'"
                     size="tiny"
                     type="primary"
                     secondary

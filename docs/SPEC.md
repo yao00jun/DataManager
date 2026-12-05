@@ -303,6 +303,18 @@ type ServiceAdapter interface {
 - **单实例与服务组工作目录**：
   - `config.ServiceGroup` 新增可选 `WorkDir string`（遵循 `NormalizeStoragePath` 双态便携路径存储）；打开服务组环境终端时优先进入 `WorkDir`（若留空则回退主目录 `AppRoot`），也可通过临时选择目录打开。
 
+### 5.10 多引擎适配器与单二进制包下载规格（M8 设计）
+- **通用引擎抽象与统一调度**：
+  - `ServiceAdapter` 保持统一生命周期契约，新增 `mariadb.go`、`postgres.go`、`mongodb.go`、`minio.go`（与对应单元测试 `engines_test.go`），在 `adapter.GetAdapter(engine)` 与 `ResolveInstance` 注册。
+  - `InspectLocalDirectory` 识别优先级：`mariadb`（`bin\mariadbd.exe` 或 `mysqld.exe --version` 含 `MariaDB`）→ `mysql` → `postgresql`（`bin\postgres.exe`）→ `mongodb`（`bin\mongod.exe`）→ `redis` → `minio`（`minio.exe`）。
+- **四引擎核心差异与兼容处理**：
+  - **MariaDB (`mariadb`)**：初始化前若 `dataDir` 存在残余未完成文件先清理再运行 `mariadb-install-db.exe --datadir=<dataDir> --port=<port>`（并清理其在 `dataDir` 内附带生成的冗余 `my.ini`，保持外置配置单一来源）；关闭优先 `mariadb-admin.exe`；备份/还原支持 `mariadb-dump.exe`/`mysqldump.exe` 与 `mariadb.exe`/`mysql.exe`，并独立归入 `backups/mariadb-<version>/`。
+  - **PostgreSQL (`postgresql`)**：配置 `postgresql.conf` 置于安装根目录（保持首次启动前 `<dataDir>` 完全为空，满足 `initdb.exe -D <dataDir> -U postgres -A trust -E UTF8 --locale=C` 要求，规避中文 Windows CP936/GBK 编码冲突并清理失败残留），同时设置 `lc_messages = 'C'`、`data_directory`、`hba_file`、`ident_file`；启停通过 `postgres.exe -D <dataDir> -c config_file=<configPath>` 与 `pg_ctl.exe -D <dataDir> -m fast -w stop`；备份引擎支持 `pg_dump.exe` 与 `psql.exe`（归入 `backups/postgresql-<version>/`）。
+  - **MongoDB (`mongodb`)**：采用 YAML 格式 `mongod.cfg`（`storage.dbPath`、`systemLog.destination: file`、`systemLog.path`、`net.port`、`net.bindIp`）；使用 `mongod.exe --config <configPath>` 启动，有 `mongosh.exe`/`mongo.exe` 时走 `shutdownServer`，无外部客户端时通过 `ErrTerminateViaJob` 立即交由 Job Object 安全停机。
+  - **MinIO (`minio`)**：通过 `minio.env` 管理 `MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_ADDRESS`、`MINIO_CONSOLE_ADDRESS`（默认 API `:9000` / 控制台 `:9001`）；启动命令注入环境变量后运行 `minio.exe server <dataDir>`；就绪检测探测 HTTP `/minio/health/live`；卡片展示纯净 S3 API 连接串并提供直达浏览器 **“控制台”** 按钮，停止时通过 `ErrTerminateViaJob` 秒级退出。
+- **单文件 `.exe` 与 Zip 下载双形态支持**：
+  - `CatalogService.runInstallTask` 与 `downloader` 根据源 URL（如 `.exe` 或 `.exe/download`）自动区分压缩包解压与单二进制直接落盘（使用非 HTML 默认 `User-Agent` 并校验 PE 文件头 `MZ`），解压/落盘完成后统一进入注册流程。
+
 ---
 
 ## 6. 建议代码仓库结构
@@ -353,6 +365,7 @@ e:\WorkSpace\DataManager\
 | **M5：项目服务组一键批启停** | 实现 `data/groups.json` 分组管理、`GroupService` 批量按序启停与端口互斥切换、系统托盘组快捷菜单 | 按项目新建 MySQL+Redis 服务组，可一键启停整组并在冲突端口间自动切换 |
 | **M6：软件版本隔离备份与还原** | 实现 `BackupService` 与 `BackupDrawer`，按 `<engine>-<version>` 目录隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | MySQL 8.4/5.7 与 Redis 历史备份互不混淆；MySQL 可刷新展示业务库/系统库状态，导出导入与 RDB 快照均可用 |
 | **M7：临时终端 PATH 一键切换** | 增强实例/服务组终端注入前置 `PATH`，支持 CMD/PowerShell、服务组 `WorkDir` 与一键复制切换脚本 | 新开终端直接运行对应版本 `mysql`/`redis-cli`，系统永久 `PATH` 无改动 |
+| **M8：四引擎扩展适配器** | 新增 `MariaDB`、`PostgreSQL`、`MongoDB`、`MinIO` 适配器、仓库包清单（含单 `.exe` 下载支持）、表单/YAML/env 配置与导入识别 | 四引擎均可下载/本地导入、编辑配置、安全启停、加入服务组与切换环境终端（MariaDB/PostgreSQL 同步支持 SQL 备份还原） |
 
 ---
 

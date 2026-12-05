@@ -26,6 +26,7 @@ import type { CatalogItemView } from '../../bindings/datamanager/internal/servic
 import { useAppStore } from '../stores/app'
 import { useCatalogStore } from '../stores/catalog'
 import { useSettingsStore } from '../stores/settings'
+import { engineMeta } from '../utils/engine'
 import ImportLocalModal from '../components/ImportLocalModal.vue'
 import InstallPackageModal from '../components/InstallPackageModal.vue'
 
@@ -34,7 +35,7 @@ const appStore = useAppStore()
 const catalogStore = useCatalogStore()
 const settingsStore = useSettingsStore()
 
-const engineFilter = ref<'all' | 'mysql' | 'redis'>('all')
+const engineFilter = ref<'all' | 'mysql' | 'mariadb' | 'postgresql' | 'mongodb' | 'redis' | 'minio'>('all')
 const showInstallModal = ref(false)
 const showImportModal = ref(false)
 const selectedItem = ref<CatalogItemView | null>(null)
@@ -104,7 +105,11 @@ async function handleCancelTask(taskId: string) {
           <n-radio-group v-model:value="engineFilter" size="small">
             <n-radio-button value="all">全部软件</n-radio-button>
             <n-radio-button value="mysql">MySQL</n-radio-button>
+            <n-radio-button value="mariadb">MariaDB</n-radio-button>
+            <n-radio-button value="postgresql">PostgreSQL</n-radio-button>
+            <n-radio-button value="mongodb">MongoDB</n-radio-button>
             <n-radio-button value="redis">Redis</n-radio-button>
+            <n-radio-button value="minio">MinIO</n-radio-button>
           </n-radio-group>
           <n-text depth="3" style="font-size: 12px">
             默认存放：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || '-' }}</n-text>
@@ -207,8 +212,8 @@ async function handleCancelTask(taskId: string) {
         <n-card size="small" style="height: 100%">
           <template #header>
             <n-space align="center" :size="8" wrap>
-              <n-tag size="small" :type="pkg.engine === 'mysql' ? 'info' : 'error'">
-                {{ pkg.engine.toUpperCase() }}
+              <n-tag size="small" :type="engineMeta(pkg.engine).tagType">
+                {{ engineMeta(pkg.engine).label }}
               </n-tag>
               <span style="font-weight: 600">{{ pkg.displayName }}</span>
               <n-tag v-if="pkg.recommended" size="tiny" type="success" :bordered="false">

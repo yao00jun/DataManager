@@ -29,6 +29,7 @@ import {
   DocumentTextOutline,
   FolderOpenOutline,
   LayersOutline,
+  OpenOutline,
   OptionsOutline,
   PlayOutline,
   RefreshOutline,
@@ -43,6 +44,7 @@ import { useGroupsStore } from '../stores/groups'
 import { useInstancesStore } from '../stores/instances'
 import { useLogsStore } from '../stores/logs'
 import { useSettingsStore } from '../stores/settings'
+import { engineMeta, supportsBackup } from '../utils/engine'
 import BackupDrawer from '../components/BackupDrawer.vue'
 import ConfigDrawer from '../components/ConfigDrawer.vue'
 import EditInstanceModal from '../components/EditInstanceModal.vue'
@@ -325,6 +327,19 @@ async function handleOpenClientCLI(inst: InstanceView) {
   }
 }
 
+async function handleOpenConsole(inst: InstanceView) {
+  if (!inst.consoleUrl) return
+  if (inst.status !== 'running') {
+    message.warning(`请先启动 ${inst.name} 再打开网页控制台`)
+    return
+  }
+  try {
+    await appStore.openExternalURL(inst.consoleUrl)
+  } catch (err) {
+    message.error(`打开控制台失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 function openRemoveModal(inst: InstanceView) {
   removingInstance.value = inst
   removeDeleteFiles.value = false
@@ -474,7 +489,7 @@ async function confirmRemove() {
           </n-button>
           <n-button size="small" type="primary" @click="showImportModal = true">
             <template #icon><n-icon><AddOutline /></n-icon></template>
-            导入本地 MySQL / Redis
+            导入本地服务目录
           </n-button>
         </n-space>
       </n-space>
@@ -485,7 +500,7 @@ async function confirmRemove() {
     </n-alert>
 
     <n-card v-if="instancesStore.items.length === 0 && !instancesStore.loading" size="small">
-      <n-empty description="还没有任何 MySQL 或 Redis 实例">
+      <n-empty description="还没有任何已纳管的数据库或存储服务实例">
         <template #extra>
           <n-space>
             <n-button size="small" type="primary" @click="appStore.activeNav = 'catalog'">
@@ -522,8 +537,8 @@ async function confirmRemove() {
                   flexShrink: 0,
                 }"
               />
-              <n-tag size="small" :type="inst.engine === 'mysql' ? 'info' : 'error'">
-                {{ inst.engine.toUpperCase() }}
+              <n-tag size="small" :type="engineMeta(inst.engine).tagType">
+                {{ engineMeta(inst.engine).label }}
               </n-tag>
               <span style="font-weight: 600">{{ inst.name }}</span>
               <n-tag size="tiny" :bordered="false">v{{ inst.version }}</n-tag>
@@ -584,7 +599,7 @@ async function confirmRemove() {
                 <template #icon><n-icon><OptionsOutline /></n-icon></template>
                 配置
               </n-button>
-              <n-button size="tiny" secondary @click="openBackup(inst)">
+              <n-button v-if="supportsBackup(inst.engine)" size="tiny" secondary @click="openBackup(inst)">
                 <template #icon><n-icon><ArchiveOutline /></n-icon></template>
                 备份
               </n-button>
@@ -596,7 +611,17 @@ async function confirmRemove() {
                 <template #icon><n-icon><CreateOutline /></n-icon></template>
                 路径
               </n-button>
-              <n-button size="tiny" secondary @click="handleOpenClientCLI(inst)">
+              <n-button
+                v-if="inst.engine === 'minio'"
+                size="tiny"
+                secondary
+                type="primary"
+                @click="handleOpenConsole(inst)"
+              >
+                <template #icon><n-icon><OpenOutline /></n-icon></template>
+                控制台
+              </n-button>
+              <n-button v-else size="tiny" secondary @click="handleOpenClientCLI(inst)">
                 <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
                 CLI
               </n-button>
@@ -654,6 +679,15 @@ async function confirmRemove() {
             </n-descriptions-item>
             <n-descriptions-item label="存储记录路径">
               <n-text code>{{ inst.installPath }}</n-text>
+            </n-descriptions-item>
+            <n-descriptions-item v-if="inst.consoleUrl" label="Web 控制台" :span="2">
+              <n-space align="center" justify="space-between">
+                <n-space align="center" :size="8">
+                  <n-text code>{{ inst.consoleUrl }}</n-text>
+                  <n-text depth="3" style="font-size: 12px">默认账密可在「配置」查看/修改（初始 minioadmin）</n-text>
+                </n-space>
+                <n-button text size="tiny" type="primary" @click="handleOpenConsole(inst)">打开网页控制台</n-button>
+              </n-space>
             </n-descriptions-item>
             <n-descriptions-item label="当前解析安装目录" :span="2">
               <n-text code>{{ inst.resolvedInstallPath }}</n-text>

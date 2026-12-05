@@ -94,7 +94,7 @@ async function handleBrowseInstallDir() {
       settingsStore.current?.resolvedDefaultInstallDir ||
       appStore.appInfo?.defaultServicesDir ||
       ''
-    const selected = await appStore.pickDirectory('选择已解压的 MySQL 或 Redis 文件夹', defaultStart)
+    const selected = await appStore.pickDirectory('选择已解压的本地服务文件夹', defaultStart)
     if (selected) {
       form.dirPath = selected
       await runInspect(selected)
@@ -126,7 +126,7 @@ async function handleEngineChange() {
 
 async function handleConfirmImport() {
   if (!detected.value) {
-    message.warning('请先选择一个有效的 MySQL 或 Redis 文件夹')
+    message.warning('请先选择一个有效的本地软件文件夹')
     return
   }
   submitting.value = true
@@ -154,18 +154,22 @@ async function handleConfirmImport() {
   <n-modal
     :show="show"
     preset="card"
-    title="导入本地绿色版 MySQL / Redis"
-    style="width: 620px; max-width: 92vw"
+    title="导入本地绿色版服务文件夹"
+    style="width: 660px; max-width: 94vw"
     :mask-closable="false"
     @update:show="(v) => emit('update:show', v)"
   >
     <n-space vertical :size="14">
       <n-form label-placement="left" label-width="115" size="small">
         <n-form-item label="服务类型">
-          <n-radio-group v-model:value="form.preferredEngine" @update:value="handleEngineChange">
+          <n-radio-group v-model:value="form.preferredEngine" size="small" @update:value="handleEngineChange">
             <n-radio-button value="auto">自动识别</n-radio-button>
             <n-radio-button value="mysql">MySQL</n-radio-button>
+            <n-radio-button value="mariadb">MariaDB</n-radio-button>
+            <n-radio-button value="postgresql">PostgreSQL</n-radio-button>
+            <n-radio-button value="mongodb">MongoDB</n-radio-button>
             <n-radio-button value="redis">Redis</n-radio-button>
+            <n-radio-button value="minio">MinIO</n-radio-button>
           </n-radio-group>
         </n-form-item>
 
@@ -173,7 +177,7 @@ async function handleConfirmImport() {
           <div style="display: flex; width: 100%; gap: 8px">
             <n-input
               v-model:value="form.dirPath"
-              placeholder="例如 D:\Tools\mysql-8.4.3 或 E:\Cache\redis-7.4"
+              placeholder="例如 D:\Tools\postgresql-17.4 或 E:\Cache\redis-7.4"
               @blur="runInspect(form.dirPath)"
             />
             <n-button secondary :loading="inspecting" @click="handleBrowseInstallDir">

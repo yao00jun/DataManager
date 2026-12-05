@@ -20,6 +20,7 @@ import type { PathValidation } from '../../bindings/datamanager/internal/config/
 import type { CatalogItemView } from '../../bindings/datamanager/internal/service/models'
 import { useAppStore } from '../stores/app'
 import { useCatalogStore } from '../stores/catalog'
+import { engineMeta } from '../utils/engine'
 import { useSettingsStore } from '../stores/settings'
 
 const props = defineProps<{
@@ -165,11 +166,13 @@ async function handleSubmit() {
     <n-space v-if="item" vertical :size="14">
       <n-alert type="info">
         <n-space align="center" :size="8">
-          <n-tag size="small" :type="item.engine === 'mysql' ? 'info' : 'error'">
-            {{ item.engine.toUpperCase() }} {{ item.version }}
+          <n-tag size="small" :type="engineMeta(item.engine).tagType">
+            {{ engineMeta(item.engine).label }} {{ item.version }}
           </n-tag>
-          <span>压缩包约 {{ formatMB(item.sizeBytes) }}</span>
-          <n-text depth="3" style="font-size: 12px">解压后自动剥离外层嵌套目录</n-text>
+          <span>{{ item.packageFormat === 'exe' ? '单文件程序约' : '压缩包约' }} {{ formatMB(item.sizeBytes) }}</span>
+          <n-text depth="3" style="font-size: 12px">
+            {{ item.packageFormat === 'exe' ? '下载校验 PE 头后直接部署' : '解压后自动剥离外层嵌套目录' }}
+          </n-text>
         </n-space>
       </n-alert>
 
