@@ -1,0 +1,99 @@
+[
+  {
+    "id": "mysql-8.4.13.1-winx64",
+    "engine": "mysql",
+    "version": "8.4.13.1",
+    "displayName": "MySQL 8.4.13.1 LTS",
+    "description": "MySQL 8.4 长期支持版（官方 Windows x64 绿色压缩包），稳定可靠，适合新项目主力开发。",
+    "arch": "windows-amd64",
+    "sizeBytes": 281355352,
+    "sha256": "",
+    "urls": [
+      "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip"
+    ],
+    "defaultPort": 3306,
+    "stripTopDir": true,
+    "recommended": true
+  },
+  {
+    "id": "mysql-8.0.46-winx64",
+    "engine": "mysql",
+    "version": "8.0.46",
+    "displayName": "MySQL 8.0.46",
+    "description": "MySQL 8.0 经典主流版（官方 Windows x64 绿色压缩包），兼容绝大多数存量 Java/PHP/Go 老项目。",
+    "arch": "windows-amd64",
+    "sizeBytes": 248009349,
+    "sha256": "",
+    "urls": [
+      "https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-winx64.zip"
+    ],
+    "defaultPort": 3306,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "mysql-5.7.44-winx64",
+    "engine": "mysql",
+    "version": "5.7.44",
+    "displayName": "MySQL 5.7.44 (经典 5 系列)",
+    "description": "经典 MySQL 5.7 最终版本（官方 Windows x64 绿色包），适合老项目兼容；注意避免中文路径，极简系统若缺 msvcr120.dll 需补装 VC++ 2013 运行库。",
+    "arch": "windows-amd64",
+    "sizeBytes": 352891656,
+    "sha256": "",
+    "urls": [
+      "https://cdn.mysql.com/Downloads/MySQL-5.7/mysql-5.7.44-winx64.zip",
+      "https://downloads.mysql.com/archives/get/p/23/file/mysql-5.7.44-winx64.zip"
+    ],
+    "defaultPort": 3306,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "redis-8.12.1-win-x64",
+    "engine": "redis",
+    "version": "8.12.1",
+    "displayName": "Redis 8.12.1 (Windows 开源构建)",
+    "description": "来自 redis-windows 社区的最新 Windows 原生编译绿色包（MSYS2 构建），轻量开箱即用。",
+    "arch": "windows-amd64",
+    "sizeBytes": 16071001,
+    "sha256": "",
+    "urls": [
+      "https://github.com/redis-windows/redis-windows/releases/download/8.12.1/Redis-8.12.1-Windows-x64-msys2.zip"
+    ],
+    "defaultPort": 6379,
+    "stripTopDir": true,
+    "recommended": true
+  },
+  {
+    "id": "redis-7.4.7-win-x64",
+    "engine": "redis",
+    "version": "7.4.7",
+    "displayName": "Redis 7.4.7 (Windows 开源构建)",
+    "description": "Redis 7.4 稳定系列 Windows 编译绿色包，仅约 11 MB，兼容主流生产环境 7.x 特性。",
+    "arch": "windows-amd64",
+    "sizeBytes": 11482418,
+    "sha256": "",
+    "urls": [
+      "https://github.com/redis-windows/redis-windows/releases/download/7.4.7/Redis-7.4.7-Windows-x64-msys2.zip"
+    ],
+    "defaultPort": 6379,
+    "stripTopDir": true,
+    "recommended": false
+  },
+  {
+    "id": "redis-5.0.14.1-win-x64",
+    "engine": "redis",
+    "version": "5.0.14.1",
+    "displayName": "Redis 5.0.14.1 (经典 MSVC 移植版)",
+    "description": "tporadowski 维护的经典 Windows 原生 MSVC 编译版，极简无附加 DLL，适合兼容老系统。",
+    "arch": "windows-amd64",
+    "sizeBytes": 12617669,
+    "sha256": "",
+    "urls": [
+      "https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip"
+    ],
+    "defaultPort": 6379,
+    "stripTopDir": true,
+    "recommended": false
+  }
+]

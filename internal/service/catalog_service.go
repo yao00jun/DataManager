@@ -1,0 +1,402 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"datamanager/internal/adapter"
+	"datamanager/internal/catalog"
+	"datamanager/internal/config"
+	"datamanager/internal/downloader"
+)
+
+// CatalogItemView enriches a catalog item with local installation count.
+type CatalogItemView struct {
+	catalog.Item
+	InstalledCount int `json:"installedCount"`
+}
+
+// InstallPathSuggestion provides default custom-path suggestions and disk checks for the install modal.
+type InstallPathSuggestion struct {
+	CatalogID         string                `json:"catalogId"`
+	DefaultName       string                `json:"defaultName"`
+	DefaultInstallDir string                `json:"defaultInstallDir"`
+	DefaultDataDir    string                `json:"defaultDataDir"`
+	DefaultPort       int                   `json:"defaultPort"`
+	PathValidation    config.PathValidation `json:"pathValidation"`
+}
+
+// InstallPackageRequest specifies user-confirmed target paths and instance parameters.
+type InstallPackageRequest struct {
+	CatalogID     string `json:"catalogId"`
+	Name          string `json:"name"`
+	InstallDir    string `json:"installDir"`
+	CustomDataDir string `json:"customDataDir"`
+	Port          int    `json:"port"`
+	BindAddress   string `json:"bindAddress"`
+}
+
+type activeInstallTask struct {
+	progress downloader.ProgressEvent
+	cancel   context.CancelFunc
+}
+
+// CatalogService handles online package discovery, custom-path installation, and cancellation.
+type CatalogService struct {
+	paths         config.AppPaths
+	catalogStore  *catalog.Store
+	settingsStore *config.SettingsStore
+	instStore     *config.InstancesStore
+	onListChanged func()
+
+	mu         sync.RWMutex
+	tasks      map[string]*activeInstallTask
+	emitProgFn func(downloader.ProgressEvent)
+}
+
+// NewCatalogService creates a CatalogService.
+func NewCatalogService(
+	paths config.AppPaths,
+	catalogStore *catalog.Store,
+	settingsStore *config.SettingsStore,
+	instStore *config.InstancesStore,
+	onListChanged func(),
+	emitProgFn func(downloader.ProgressEvent),
+) *CatalogService {
+	return &CatalogService{
+		paths:         paths,
+		catalogStore:  catalogStore,
+		settingsStore: settingsStore,
+		instStore:     instStore,
+		onListChanged: onListChanged,
+		emitProgFn:    emitProgFn,
+		tasks:         make(map[string]*activeInstallTask),
+	}
+}
+
+// ListCatalog returns all catalog items annotated with current installed counts.
+func (s *CatalogService) ListCatalog() []CatalogItemView {
+	items := s.catalogStore.List()
+	instances := s.instStore.List()
+
+	views := make([]CatalogItemView, 0, len(items))
+	for _, item := range items {
+		cnt := 0
+		for _, inst := range instances {
+			if inst.Engine == item.Engine && inst.Version == item.Version {
+				cnt++
+			}
+		}
+		views = append(views, CatalogItemView{
+			Item:           item,
+			InstalledCount: cnt,
+		})
+	}
+	return views
+}
+
+// RefreshCatalog reloads the catalog from remote URL (if configured) or embedded defaults.
+func (s *CatalogService) RefreshCatalog() ([]CatalogItemView, error) {
+	st := s.settingsStore.Get()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	if _, err := s.catalogStore.Refresh(ctx, st.CatalogSourceURL, st.Proxy); err != nil {
+		return s.ListCatalog(), err
+	}
+	return s.ListCatalog(), nil
+}
+
+// SuggestInstallPaths returns suggested install/data paths under current defaultInstallDir.
+func (s *CatalogService) SuggestInstallPaths(catalogID string) (InstallPathSuggestion, error) {
+	item, ok := s.catalogStore.FindByID(catalogID)
+	if !ok {
+		return InstallPathSuggestion{}, fmt.Errorf("未找到软件包: %s", catalogID)
+	}
+
+	baseDir := s.settingsStore.ResolvedDefaultInstallDir()
+	folderName := fmt.Sprintf("%s-%s", item.Engine, item.Version)
+	targetInstall := filepath.Join(baseDir, folderName)
+
+	// Avoid colliding with an already occupied folder name.
+	if info, err := os.Stat(targetInstall); err == nil && info.IsDir() {
+		if entries, readErr := os.ReadDir(targetInstall); readErr == nil && len(entries) > 0 {
+			for idx := 2; idx <= 20; idx++ {
+				cand := filepath.Join(baseDir, fmt.Sprintf("%s-%d", folderName, idx))
+				if _, sErr := os.Stat(cand); os.IsNotExist(sErr) {
+					targetInstall = cand
+					break
+				}
+			}
+		}
+	}
+
+	return InstallPathSuggestion{
+		CatalogID:         item.ID,
+		DefaultName:       item.DisplayName,
+		DefaultInstallDir: targetInstall,
+		DefaultDataDir:    filepath.Join(targetInstall, "data"),
+		DefaultPort:       item.DefaultPort,
+		PathValidation:    config.ValidatePath(s.paths.AppRoot, targetInstall),
+	}, nil
+}
+
+// StartInstall validates target paths and starts an asynchronous download + extraction + registration task.
+func (s *CatalogService) StartInstall(req InstallPackageRequest) (string, error) {
+	item, ok := s.catalogStore.FindByID(req.CatalogID)
+	if !ok {
+		return "", fmt.Errorf("未找到软件包: %s", req.CatalogID)
+	}
+
+	rawInstall := strings.TrimSpace(req.InstallDir)
+	if rawInstall == "" {
+		return "", fmt.Errorf("请指定安装目录")
+	}
+	resolvedInstall := config.ResolvePath(s.paths.AppRoot, rawInstall)
+	pathVal := config.ValidatePath(s.paths.AppRoot, resolvedInstall)
+	if pathVal.Error != "" || !pathVal.Writable {
+		return "", fmt.Errorf("目标安装目录不可用: %s", pathVal.Error)
+	}
+
+	if entries, err := os.ReadDir(resolvedInstall); err == nil && len(entries) > 0 {
+		return "", fmt.Errorf("目标目录非空（%s），请选择一个空目录或新目录名", resolvedInstall)
+	}
+
+	if item.SizeBytes > 0 && pathVal.FreeBytes > 0 && pathVal.FreeBytes < uint64(item.SizeBytes)*3 {
+		return "", fmt.Errorf("目标磁盘剩余空间不足（至少需要约 %.1f MB 用于解压）", float64(item.SizeBytes*3)/(1024*1024))
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = item.DisplayName
+	}
+	port := req.Port
+	if port <= 0 || port > 65535 {
+		port = item.DefaultPort
+	}
+	bindAddr := strings.TrimSpace(req.BindAddress)
+	if bindAddr == "" {
+		bindAddr = "127.0.0.1"
+	}
+
+	resolvedData := filepath.Join(resolvedInstall, "data")
+	if customData := strings.TrimSpace(req.CustomDataDir); customData != "" {
+		resolvedData = config.ResolvePath(s.paths.AppRoot, customData)
+	}
+
+	taskID := newTaskID()
+	ctx, cancel := context.WithCancel(context.Background())
+
+	initial := downloader.ProgressEvent{
+		TaskID:     taskID,
+		CatalogID:  item.ID,
+		Name:       name,
+		InstallDir: resolvedInstall,
+		Stage:      "downloading",
+		TotalBytes: item.SizeBytes,
+		Message:    fmt.Sprintf("正在连接下载源（%s）...", item.Version),
+	}
+
+	s.mu.Lock()
+	s.tasks[taskID] = &activeInstallTask{
+		progress: initial,
+		cancel:   cancel,
+	}
+	s.mu.Unlock()
+	s.emitProgress(initial)
+
+	go s.runInstallTask(ctx, taskID, item, name, resolvedInstall, resolvedData, port, bindAddr)
+	return taskID, nil
+}
+
+// CancelInstall cancels an in-flight download or extraction task.
+func (s *CatalogService) CancelInstall(taskID string) error {
+	s.mu.RLock()
+	t, ok := s.tasks[taskID]
+	s.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("未找到任务: %s", taskID)
+	}
+	t.cancel()
+	return nil
+}
+
+// ListTasks returns snapshots of tracked download/install tasks.
+func (s *CatalogService) ListTasks() []downloader.ProgressEvent {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make([]downloader.ProgressEvent, 0, len(s.tasks))
+	for _, t := range s.tasks {
+		out = append(out, t.progress)
+	}
+	return out
+}
+
+func (s *CatalogService) runInstallTask(
+	ctx context.Context,
+	taskID string,
+	item catalog.Item,
+	name string,
+	resolvedInstall string,
+	resolvedData string,
+	port int,
+	bindAddr string,
+) {
+	zipPath := filepath.Join(s.paths.DownloadsDir, taskID+".zip")
+	defer func() {
+		_ = os.Remove(zipPath)
+		_ = os.Remove(zipPath + ".tmp")
+	}()
+
+	updateProgress := func(ev downloader.ProgressEvent) {
+		s.mu.Lock()
+		if t, ok := s.tasks[taskID]; ok {
+			t.progress = ev
+		}
+		s.mu.Unlock()
+		s.emitProgress(ev)
+	}
+
+	failTask := func(err error) {
+		stage := "failed"
+		msg := err.Error()
+		if errors.Is(err, context.Canceled) {
+			stage = "cancelled"
+			msg = "已取消下载并清理临时文件"
+		}
+		updateProgress(downloader.ProgressEvent{
+			TaskID:     taskID,
+			CatalogID:  item.ID,
+			Name:       name,
+			InstallDir: resolvedInstall,
+			Stage:      stage,
+			Message:    msg,
+			Error:      msg,
+		})
+	}
+
+	client := downloader.NewHTTPClient(s.settingsStore.Get().Proxy, 0)
+	err := downloader.DownloadWithFallback(
+		ctx,
+		client,
+		item.URLs,
+		zipPath,
+		item.SizeBytes,
+		item.SHA256,
+		func(downloaded, total, speed int64) {
+			pct := 0.0
+			if total > 0 {
+				pct = float64(downloaded) * 100.0 / float64(total)
+				if pct > 100 {
+					pct = 100
+				}
+			}
+			updateProgress(downloader.ProgressEvent{
+				TaskID:     taskID,
+				CatalogID:  item.ID,
+				Name:       name,
+				InstallDir: resolvedInstall,
+				Stage:      "downloading",
+				Downloaded: downloaded,
+				TotalBytes: total,
+				Percent:    pct,
+				SpeedBytes: speed,
+				Message:    "正在下载绿色压缩包...",
+			})
+		},
+	)
+	if err != nil {
+		failTask(err)
+		return
+	}
+
+	updateProgress(downloader.ProgressEvent{
+		TaskID:     taskID,
+		CatalogID:  item.ID,
+		Name:       name,
+		InstallDir: resolvedInstall,
+		Stage:      "extracting",
+		Percent:    100,
+		Message:    "下载完成，正在安全解压到目标目录...",
+	})
+
+	if err := downloader.ExtractZipSafe(ctx, zipPath, resolvedInstall, item.StripTopDir); err != nil {
+		failTask(err)
+		return
+	}
+
+	updateProgress(downloader.ProgressEvent{
+		TaskID:     taskID,
+		CatalogID:  item.ID,
+		Name:       name,
+		InstallDir: resolvedInstall,
+		Stage:      "registering",
+		Percent:    100,
+		Message:    "解压完成，正在识别并注册服务实例...",
+	})
+
+	detected, err := adapter.InspectLocalDirectory(s.paths.AppRoot, resolvedInstall, item.Engine)
+	if err != nil {
+		failTask(fmt.Errorf("解压成功但未识别到可执行程序: %w", err))
+		return
+	}
+
+	inst := config.ServiceInstance{
+		ID:          newInstanceID(item.Engine),
+		Name:        name,
+		Engine:      item.Engine,
+		Version:     item.Version,
+		Source:      "downloaded",
+		InstallPath: detected.InstallDir,
+		DataPath:    resolvedData,
+		ConfigPath:  detected.SuggestedConfigPath,
+		LogPath:     detected.SuggestedLogPath,
+		Port:        port,
+		BindAddress: bindAddr,
+		Initialized: detected.Initialized,
+		CreatedAt:   time.Now().Format(time.RFC3339),
+	}
+
+	if _, err := s.instStore.Add(inst); err != nil {
+		failTask(fmt.Errorf("注册实例失败: %w", err))
+		return
+	}
+
+	if s.onListChanged != nil {
+		s.onListChanged()
+	}
+
+	updateProgress(downloader.ProgressEvent{
+		TaskID:     taskID,
+		CatalogID:  item.ID,
+		Name:       name,
+		InstallDir: resolvedInstall,
+		Stage:      "completed",
+		Percent:    100,
+		Message:    fmt.Sprintf("%s 安装完成，已加入“服务管理”", name),
+	})
+}
+
+func (s *CatalogService) emitProgress(ev downloader.ProgressEvent) {
+	s.mu.RLock()
+	fn := s.emitProgFn
+	s.mu.RUnlock()
+	if fn != nil {
+		fn(ev)
+	}
+}
+
+func newTaskID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("dl_%d_%s", time.Now().Unix(), hex.EncodeToString(b))
+}

@@ -1,0 +1,613 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NCheckbox,
+  NDescriptions,
+  NDescriptionsItem,
+  NEmpty,
+  NGi,
+  NGrid,
+  NIcon,
+  NModal,
+  NSpace,
+  NTag,
+  NText,
+  useMessage,
+} from 'naive-ui'
+import {
+  AddOutline,
+  ArchiveOutline,
+  CodeSlashOutline,
+  CopyOutline,
+  CreateOutline,
+  DocumentTextOutline,
+  FolderOpenOutline,
+  LayersOutline,
+  OptionsOutline,
+  PlayOutline,
+  RefreshOutline,
+  StopOutline,
+  TerminalOutline,
+  TrashOutline,
+} from '@vicons/ionicons5'
+import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
+import type { ServiceGroupView } from '../../bindings/datamanager/internal/service/models'
+import { useAppStore } from '../stores/app'
+import { useGroupsStore } from '../stores/groups'
+import { useInstancesStore } from '../stores/instances'
+import { useLogsStore } from '../stores/logs'
+import { useSettingsStore } from '../stores/settings'
+import BackupDrawer from '../components/BackupDrawer.vue'
+import ConfigDrawer from '../components/ConfigDrawer.vue'
+import EditInstanceModal from '../components/EditInstanceModal.vue'
+import GroupModal from '../components/GroupModal.vue'
+import ImportLocalModal from '../components/ImportLocalModal.vue'
+
+const message = useMessage()
+const appStore = useAppStore()
+const groupsStore = useGroupsStore()
+const instancesStore = useInstancesStore()
+const logsStore = useLogsStore()
+const settingsStore = useSettingsStore()
+
+const showImportModal = ref(false)
+const showEditModal = ref(false)
+const editingInstance = ref<InstanceView | null>(null)
+const showConfigDrawer = ref(false)
+const configInstance = ref<InstanceView | null>(null)
+const showBackupDrawer = ref(false)
+const backupInstance = ref<InstanceView | null>(null)
+const showGroupModal = ref(false)
+const editingGroup = ref<ServiceGroupView | null>(null)
+const showRemoveModal = ref(false)
+const removingInstance = ref<InstanceView | null>(null)
+const removeDeleteFiles = ref(false)
+const removingBusy = ref(false)
+
+function isBusy(inst: InstanceView): boolean {
+  return (
+    Boolean(instancesStore.busyIds[inst.id]) ||
+    inst.status === 'starting' ||
+    inst.status === 'stopping'
+  )
+}
+
+function isActive(inst: InstanceView): boolean {
+  return inst.status === 'running' || inst.status === 'starting' || inst.status === 'stopping'
+}
+
+function statusMeta(status: string): {
+  label: string
+  type: 'default' | 'info' | 'success' | 'warning' | 'error'
+  dotColor: string
+  glow: string
+} {
+  switch (status) {
+    case 'running':
+      return {
+        label: '运行中',
+        type: 'success',
+        dotColor: '#22c55e',
+        glow: '0 0 8px rgba(34, 197, 94, 0.85)',
+      }
+    case 'starting':
+      return {
+        label: '启动中',
+        type: 'info',
+        dotColor: '#38bdf8',
+        glow: '0 0 8px rgba(56, 189, 248, 0.8)',
+      }
+    case 'stopping':
+      return {
+        label: '停止中',
+        type: 'warning',
+        dotColor: '#f59e0b',
+        glow: '0 0 8px rgba(245, 158, 11, 0.8)',
+      }
+    case 'error':
+      return {
+        label: '异常',
+        type: 'error',
+        dotColor: '#ef4444',
+        glow: '0 0 8px rgba(239, 68, 68, 0.85)',
+      }
+    default:
+      return {
+        label: '已停止',
+        type: 'default',
+        dotColor: '#6b7280',
+        glow: 'none',
+      }
+  }
+}
+
+function openEdit(inst: InstanceView) {
+  editingInstance.value = inst
+  showEditModal.value = true
+}
+
+function openConfig(inst: InstanceView) {
+  configInstance.value = inst
+  showConfigDrawer.value = true
+}
+
+function openBackup(inst: InstanceView) {
+  backupInstance.value = inst
+  showBackupDrawer.value = true
+}
+
+function openCreateGroup() {
+  editingGroup.value = null
+  showGroupModal.value = true
+}
+
+function openEditGroup(grp: ServiceGroupView) {
+  editingGroup.value = grp
+  showGroupModal.value = true
+}
+
+async function handleStartGroup(grp: ServiceGroupView) {
+  try {
+    const res = await groupsStore.startGroup(grp.id)
+    const parts: string[] = []
+    if (res.stoppedConflicts?.length) {
+      parts.push(`已自动停止冲突实例: ${res.stoppedConflicts.join(', ')}`)
+    }
+    if (res.startedNames?.length) {
+      parts.push(`已启动: ${res.startedNames.join(', ')}`)
+    }
+    if (!parts.length) {
+      parts.push('组内服务已在运行中')
+    }
+    message.success(`${grp.name}：${parts.join('；')}`, { duration: 5000 })
+  } catch (err) {
+    message.error(`启动服务组失败: ${err instanceof Error ? err.message : String(err)}`, { duration: 6000 })
+  }
+}
+
+async function handleStopGroup(grp: ServiceGroupView) {
+  try {
+    const res = await groupsStore.stopGroup(grp.id)
+    message.info(
+      res.stoppedNames?.length
+        ? `${grp.name} 已停止：${res.stoppedNames.join(', ')}`
+        : `${grp.name} 组内没有正在运行的服务`
+    )
+  } catch (err) {
+    message.error(`停止服务组失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleDeleteGroup(grp: ServiceGroupView) {
+  try {
+    await groupsStore.deleteGroup(grp.id)
+    message.info(`已删除服务组“${grp.name}”`)
+  } catch (err) {
+    message.error(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+function openLogs(inst: InstanceView) {
+  logsStore.selectedInstanceId = inst.id
+  appStore.activeNav = 'logs'
+}
+
+async function handleStart(inst: InstanceView) {
+  try {
+    await instancesStore.startInstance(inst.id)
+    message.success(`${inst.name} 启动成功（端口 ${inst.port}）`)
+  } catch (err) {
+    message.error(`${inst.name} 启动失败: ${err instanceof Error ? err.message : String(err)}`, {
+      duration: 6000,
+    })
+  }
+}
+
+async function handleStop(inst: InstanceView) {
+  try {
+    await instancesStore.stopInstance(inst.id)
+    message.info(`${inst.name} 已停止`)
+  } catch (err) {
+    message.error(`停止失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleRestart(inst: InstanceView) {
+  try {
+    await instancesStore.restartInstance(inst.id)
+    message.success(`${inst.name} 已重启`)
+  } catch (err) {
+    message.error(`重启失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleCopyConn(inst: InstanceView) {
+  if (!inst.connectionString) return
+  await navigator.clipboard.writeText(inst.connectionString)
+  message.success(`已复制连接串：${inst.connectionString}`)
+}
+
+async function handleOpenDir(path: string) {
+  try {
+    await appStore.openDirectory(path)
+  } catch (err) {
+    message.error(`打开目录失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleOpenTerminal(inst: InstanceView) {
+  try {
+    await instancesStore.openTerminal(inst.id)
+  } catch (err) {
+    message.error(`打开终端失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleOpenClientCLI(inst: InstanceView) {
+  try {
+    await instancesStore.openClientCLI(inst.id)
+  } catch (err) {
+    message.error(`打开客户端失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+function openRemoveModal(inst: InstanceView) {
+  removingInstance.value = inst
+  removeDeleteFiles.value = false
+  showRemoveModal.value = true
+}
+
+async function confirmRemove() {
+  if (!removingInstance.value) return
+  removingBusy.value = true
+  try {
+    const target = removingInstance.value
+    await instancesStore.removeInstance(target.id, removeDeleteFiles.value)
+    message.success(
+      removeDeleteFiles.value
+        ? `已移除 ${target.name} 并清理本地安装目录`
+        : `已从管理列表移除 ${target.name}（本地文件已保留）`
+    )
+    showRemoveModal.value = false
+  } catch (err) {
+    message.error(`移除失败: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    removingBusy.value = false
+  }
+}
+</script>
+
+<template>
+  <n-space vertical :size="16">
+    <n-card size="small">
+      <n-space align="center" justify="space-between">
+        <div>
+          <div style="font-weight: 600; font-size: 14px">
+            项目服务组（{{ groupsStore.items.length }}）
+          </div>
+          <n-text depth="3" style="font-size: 12px">
+            按业务项目把 MySQL + Redis 捆绑成套餐开关，支持端口互斥一键切换
+          </n-text>
+        </div>
+        <n-button
+          size="small"
+          secondary
+          :disabled="instancesStore.items.length === 0"
+          @click="openCreateGroup"
+        >
+          <template #icon><n-icon><LayersOutline /></n-icon></template>
+          新建服务组
+        </n-button>
+      </n-space>
+
+      <div v-if="groupsStore.items.length > 0" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px">
+        <div
+          v-for="grp in groupsStore.items"
+          :key="grp.id"
+          :style="{
+            flex: '1 1 280px',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            border: grp.allRunning ? '1px solid rgba(34, 197, 94, 0.55)' : '1px solid rgba(128, 128, 128, 0.25)',
+            background: grp.allRunning ? 'rgba(34, 197, 94, 0.06)' : 'transparent',
+          }"
+        >
+          <n-space align="center" justify="space-between" style="margin-bottom: 6px">
+            <n-space align="center" :size="6">
+              <span style="font-weight: 600">{{ grp.name }}</span>
+              <n-tag size="tiny" :type="grp.allRunning ? 'success' : 'default'" :bordered="false">
+                {{ grp.runningCount }}/{{ grp.totalCount }} 运行中
+              </n-tag>
+            </n-space>
+
+            <n-space :size="4">
+              <n-button
+                v-if="!grp.allRunning"
+                size="tiny"
+                type="primary"
+                :loading="groupsStore.busyGroupId === grp.id"
+                @click="handleStartGroup(grp)"
+              >
+                一键启动
+              </n-button>
+              <n-button
+                v-if="grp.runningCount > 0"
+                size="tiny"
+                type="error"
+                secondary
+                :loading="groupsStore.busyGroupId === grp.id"
+                @click="handleStopGroup(grp)"
+              >
+                停止整组
+              </n-button>
+              <n-button size="tiny" quaternary @click="openEditGroup(grp)">编辑</n-button>
+              <n-button size="tiny" quaternary type="error" @click="handleDeleteGroup(grp)">删</n-button>
+            </n-space>
+          </n-space>
+
+          <n-space :size="4" wrap>
+            <n-tag
+              v-for="m in grp.members || []"
+              :key="m.id"
+              size="tiny"
+              :bordered="false"
+              :type="m.status === 'running' ? 'success' : 'default'"
+            >
+              {{ m.name }} (:{{ m.port }})
+            </n-tag>
+          </n-space>
+        </div>
+      </div>
+    </n-card>
+
+    <n-card size="small">
+      <n-space align="center" justify="space-between">
+        <div>
+          <div style="font-weight: 600; font-size: 14px">
+            已纳管服务实例（{{ instancesStore.items.length }}）
+          </div>
+          <n-text depth="3" style="font-size: 12px">
+            当前默认软件目录：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || appStore.appInfo?.defaultServicesDir }}</n-text>
+            <n-tag
+              v-if="settingsStore.current?.isDefaultInstallPortable"
+              size="tiny"
+              type="success"
+              :bordered="false"
+              style="margin-left: 6px"
+            >
+              相对便携路径
+            </n-tag>
+          </n-text>
+        </div>
+
+        <n-space>
+          <n-button size="small" secondary :loading="instancesStore.loading" @click="instancesStore.loadInstances">
+            <template #icon><n-icon><RefreshOutline /></n-icon></template>
+            刷新
+          </n-button>
+          <n-button size="small" type="primary" @click="showImportModal = true">
+            <template #icon><n-icon><AddOutline /></n-icon></template>
+            导入本地 MySQL / Redis
+          </n-button>
+        </n-space>
+      </n-space>
+    </n-card>
+
+    <n-alert v-if="instancesStore.error" type="error">
+      {{ instancesStore.error }}
+    </n-alert>
+
+    <n-card v-if="instancesStore.items.length === 0 && !instancesStore.loading" size="small">
+      <n-empty description="还没有任何 MySQL 或 Redis 实例">
+        <template #extra>
+          <n-space>
+            <n-button size="small" type="primary" @click="appStore.activeNav = 'catalog'">
+              前往软件仓库下载
+            </n-button>
+            <n-button size="small" secondary @click="showImportModal = true">
+              导入本地已有绿色文件夹
+            </n-button>
+            <n-button size="small" secondary @click="appStore.activeNav = 'settings'">
+              先修改默认存放路径
+            </n-button>
+          </n-space>
+        </template>
+      </n-empty>
+    </n-card>
+
+    <n-grid v-else :cols="1" :y-gap="12">
+      <n-gi v-for="inst in instancesStore.items" :key="inst.id">
+        <n-card
+          size="small"
+          :style="inst.status === 'running' ? 'border-left: 3px solid #22c55e' : ''"
+        >
+          <template #header>
+            <n-space align="center" :size="8" wrap>
+              <span
+                :title="statusMeta(inst.status).label"
+                :style="{
+                  display: 'inline-block',
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '50%',
+                  backgroundColor: statusMeta(inst.status).dotColor,
+                  boxShadow: statusMeta(inst.status).glow,
+                  flexShrink: 0,
+                }"
+              />
+              <n-tag size="small" :type="inst.engine === 'mysql' ? 'info' : 'error'">
+                {{ inst.engine.toUpperCase() }}
+              </n-tag>
+              <span style="font-weight: 600">{{ inst.name }}</span>
+              <n-tag size="tiny" :bordered="false">v{{ inst.version }}</n-tag>
+              <n-tag size="tiny" :bordered="false">端口 {{ inst.port }}</n-tag>
+              <n-tag size="small" :type="statusMeta(inst.status).type" :bordered="false">
+                {{ statusMeta(inst.status).label }}
+                <template v-if="inst.pid > 0"> · PID {{ inst.pid }}</template>
+              </n-tag>
+              <n-tag
+                size="tiny"
+                :bordered="false"
+                :type="inst.isPortableRelative ? 'success' : 'warning'"
+              >
+                {{ inst.isPortableRelative ? '便携相对路径' : '自定义绝对路径' }}
+              </n-tag>
+              <n-tag v-if="!inst.exeExists" size="tiny" type="error">
+                主程序缺失
+              </n-tag>
+            </n-space>
+          </template>
+
+          <template #header-extra>
+            <n-space :size="6" wrap>
+              <n-button
+                v-if="inst.status !== 'running'"
+                size="tiny"
+                type="primary"
+                :loading="isBusy(inst)"
+                :disabled="!inst.exeExists || isBusy(inst)"
+                @click="handleStart(inst)"
+              >
+                <template #icon><n-icon><PlayOutline /></n-icon></template>
+                启动
+              </n-button>
+              <template v-else>
+                <n-button
+                  size="tiny"
+                  type="warning"
+                  secondary
+                  :loading="isBusy(inst)"
+                  @click="handleRestart(inst)"
+                >
+                  <template #icon><n-icon><RefreshOutline /></n-icon></template>
+                  重启
+                </n-button>
+                <n-button
+                  size="tiny"
+                  type="error"
+                  :loading="isBusy(inst)"
+                  @click="handleStop(inst)"
+                >
+                  <template #icon><n-icon><StopOutline /></n-icon></template>
+                  停止
+                </n-button>
+              </template>
+
+              <n-button size="tiny" secondary @click="openConfig(inst)">
+                <template #icon><n-icon><OptionsOutline /></n-icon></template>
+                配置
+              </n-button>
+              <n-button size="tiny" secondary @click="openBackup(inst)">
+                <template #icon><n-icon><ArchiveOutline /></n-icon></template>
+                备份
+              </n-button>
+              <n-button size="tiny" secondary @click="openLogs(inst)">
+                <template #icon><n-icon><DocumentTextOutline /></n-icon></template>
+                日志
+              </n-button>
+              <n-button size="tiny" secondary :disabled="isActive(inst)" @click="openEdit(inst)">
+                <template #icon><n-icon><CreateOutline /></n-icon></template>
+                路径
+              </n-button>
+              <n-button size="tiny" secondary @click="handleOpenClientCLI(inst)">
+                <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
+                CLI
+              </n-button>
+              <n-button size="tiny" secondary @click="handleOpenTerminal(inst)">
+                <template #icon><n-icon><TerminalOutline /></n-icon></template>
+                终端
+              </n-button>
+              <n-button size="tiny" secondary @click="handleOpenDir(inst.resolvedInstallPath)">
+                <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
+                目录
+              </n-button>
+              <n-button
+                size="tiny"
+                tertiary
+                type="error"
+                :disabled="isActive(inst)"
+                @click="openRemoveModal(inst)"
+              >
+                <template #icon><n-icon><TrashOutline /></n-icon></template>
+                移除
+              </n-button>
+            </n-space>
+          </template>
+
+          <n-alert v-if="inst.lastError" type="error" style="margin-bottom: 10px">
+            <n-space align="center" justify="space-between">
+              <span>{{ inst.lastError }}</span>
+              <n-space :size="6">
+                <n-button size="tiny" secondary @click="openLogs(inst)">查看日志</n-button>
+                <n-button size="tiny" secondary :disabled="isActive(inst)" @click="openEdit(inst)">改端口/配置</n-button>
+              </n-space>
+            </n-space>
+          </n-alert>
+
+          <n-descriptions :column="2" size="small" label-placement="left" bordered>
+            <n-descriptions-item label="连接地址">
+              <n-space align="center" :size="6">
+                <n-text code>{{ inst.connectionString || `${inst.bindAddress}:${inst.port}` }}</n-text>
+                <n-button text size="tiny" @click="handleCopyConn(inst)">
+                  <template #icon><n-icon><CopyOutline /></n-icon></template>
+                  复制
+                </n-button>
+              </n-space>
+            </n-descriptions-item>
+            <n-descriptions-item label="存储记录路径">
+              <n-text code>{{ inst.installPath }}</n-text>
+            </n-descriptions-item>
+            <n-descriptions-item label="当前解析安装目录" :span="2">
+              <n-text code>{{ inst.resolvedInstallPath }}</n-text>
+            </n-descriptions-item>
+            <n-descriptions-item label="数据目录 (DataDir)" :span="2">
+              <n-space align="center" justify="space-between">
+                <n-text code>{{ inst.resolvedDataPath }}</n-text>
+                <n-button text size="tiny" @click="handleOpenDir(inst.resolvedDataPath)">打开数据目录</n-button>
+              </n-space>
+            </n-descriptions-item>
+          </n-descriptions>
+        </n-card>
+      </n-gi>
+    </n-grid>
+
+    <ImportLocalModal v-model:show="showImportModal" />
+    <EditInstanceModal v-model:show="showEditModal" :instance="editingInstance" />
+    <ConfigDrawer v-model:show="showConfigDrawer" :instance="configInstance" />
+    <BackupDrawer v-model:show="showBackupDrawer" :instance="backupInstance" />
+    <GroupModal v-model:show="showGroupModal" :group="editingGroup" />
+
+    <n-modal
+      v-model:show="showRemoveModal"
+      preset="card"
+      title="移除 / 卸载服务实例"
+      style="width: 460px; max-width: 92vw"
+    >
+      <n-space v-if="removingInstance" vertical :size="12">
+        <n-text>
+          确认要从 DataManager 中移除 <strong>{{ removingInstance.name }}</strong> 吗？
+        </n-text>
+        <n-checkbox v-model:checked="removeDeleteFiles">
+          同时彻底删除本地安装目录（不可恢复）
+        </n-checkbox>
+        <n-alert v-if="removeDeleteFiles" type="warning">
+          将会永久删除以下目录及其中文件：<n-text code>{{ removingInstance.resolvedInstallPath }}</n-text>
+          <div v-if="removingInstance.resolvedDataPath !== removingInstance.resolvedInstallPath + '\\data'" style="margin-top: 4px">
+            独立数据目录 <n-text code>{{ removingInstance.resolvedDataPath }}</n-text> 会保留，避免误删跨盘业务数据。
+          </div>
+        </n-alert>
+      </n-space>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="showRemoveModal = false">取消</n-button>
+          <n-button type="error" :loading="removingBusy" @click="confirmRemove">
+            {{ removeDeleteFiles ? '移除并删除文件' : '仅从列表移除' }}
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+  </n-space>
+</template>

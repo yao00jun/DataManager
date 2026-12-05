@@ -1,0 +1,12 @@
+.task
+.wails
+bin
+release
+services
+downloads
+backups
+data
+frontend/dist
+frontend/node_modules
+*.syso
+*.log

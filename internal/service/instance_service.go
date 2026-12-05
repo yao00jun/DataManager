@@ -1,0 +1,529 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"datamanager/internal/adapter"
+	"datamanager/internal/config"
+	"datamanager/internal/process"
+)
+
+// ImportLocalRequest defines user-confirmed options when importing an existing portable folder.
+type ImportLocalRequest struct {
+	DirPath         string `json:"dirPath"`
+	PreferredEngine string `json:"preferredEngine"` // "auto" | "mysql" | "redis"
+	Name            string `json:"name"`
+	Port            int    `json:"port"`
+	BindAddress     string `json:"bindAddress"`
+	CustomDataPath  string `json:"customDataPath"`
+}
+
+// UpdateInstanceRequest defines editable instance metadata.
+type UpdateInstanceRequest struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Port        int    `json:"port"`
+	BindAddress string `json:"bindAddress"`
+	DataPath    string `json:"dataPath"`
+}
+
+// InstanceConfigBundle holds both form and raw representations of an instance's config file.
+type InstanceConfigBundle struct {
+	ConfigPath string             `json:"configPath"`
+	Form       adapter.FormConfig `json:"form"`
+	Raw        string             `json:"raw"`
+	IsRunning  bool               `json:"isRunning"`
+}
+
+// InstanceService manages registered portable MySQL and Redis instances and their lifecycles.
+type InstanceService struct {
+	paths         config.AppPaths
+	store         *config.InstancesStore
+	settingsStore *config.SettingsStore
+	procMgr       *process.ProcessManager
+	onListChanged func()
+}
+
+// NewInstanceService creates an InstanceService backed by InstancesStore and ProcessManager.
+func NewInstanceService(
+	paths config.AppPaths,
+	store *config.InstancesStore,
+	settingsStore *config.SettingsStore,
+	procMgr *process.ProcessManager,
+	onListChanged func(),
+) *InstanceService {
+	return &InstanceService{
+		paths:         paths,
+		store:         store,
+		settingsStore: settingsStore,
+		procMgr:       procMgr,
+		onListChanged: onListChanged,
+	}
+}
+
+// ListInstances returns all registered instances with runtime-resolved paths and live status.
+func (s *InstanceService) ListInstances() []config.InstanceView {
+	items := s.store.List()
+	views := make([]config.InstanceView, 0, len(items))
+	for _, item := range items {
+		views = append(views, s.toView(item))
+	}
+	return views
+}
+
+// RunningCount returns how many instances are currently active.
+func (s *InstanceService) RunningCount() int {
+	if s.procMgr == nil {
+		return 0
+	}
+	return s.procMgr.RunningCount()
+}
+
+// CheckPort checks whether a port is currently occupied and returns owner PID/process info.
+func (s *InstanceService) CheckPort(bindAddr string, port int) process.PortCheckResult {
+	return process.CheckPort(bindAddr, port)
+}
+
+// InspectLocalDirectory previews a local folder before importing it as an instance.
+func (s *InstanceService) InspectLocalDirectory(dirPath string, preferredEngine string) (adapter.DetectedInstall, error) {
+	return adapter.InspectLocalDirectory(s.paths.AppRoot, dirPath, preferredEngine)
+}
+
+// ImportLocalInstance validates, registers, and persists an existing local MySQL/Redis folder.
+func (s *InstanceService) ImportLocalInstance(req ImportLocalRequest) (config.InstanceView, error) {
+	detected, err := adapter.InspectLocalDirectory(s.paths.AppRoot, req.DirPath, req.PreferredEngine)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = detected.SuggestedName
+	}
+
+	port := req.Port
+	if port <= 0 || port > 65535 {
+		port = detected.SuggestedPort
+	}
+
+	bindAddr := strings.TrimSpace(req.BindAddress)
+	if bindAddr == "" {
+		bindAddr = "127.0.0.1"
+	}
+
+	dataPath := strings.TrimSpace(req.CustomDataPath)
+	if dataPath == "" {
+		dataPath = detected.SuggestedDataPath
+	} else {
+		dataPath = config.ResolvePath(s.paths.AppRoot, dataPath)
+	}
+
+	inst := config.ServiceInstance{
+		ID:          newInstanceID(detected.Engine),
+		Name:        name,
+		Engine:      detected.Engine,
+		Version:     detected.Version,
+		Source:      "imported",
+		InstallPath: detected.InstallDir,
+		DataPath:    dataPath,
+		ConfigPath:  detected.SuggestedConfigPath,
+		LogPath:     detected.SuggestedLogPath,
+		Port:        port,
+		BindAddress: bindAddr,
+		Initialized: detected.Initialized,
+		CreatedAt:   time.Now().Format(time.RFC3339),
+	}
+
+	saved, err := s.store.Add(inst)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+	s.notifyListChanged()
+	return s.toView(saved), nil
+}
+
+// UpdateInstance updates alias, port, bind address, or custom data path for an existing instance.
+func (s *InstanceService) UpdateInstance(req UpdateInstanceRequest) (config.InstanceView, error) {
+	existing, ok := s.store.GetByID(req.ID)
+	if !ok {
+		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", req.ID)
+	}
+
+	if s.procMgr != nil {
+		st := s.procMgr.Snapshot(existing.ID)
+		if st.Status == process.StatusRunning || st.Status == process.StatusStarting {
+			return config.InstanceView{}, fmt.Errorf("请先停止 %s 再修改基础路径或端口", existing.Name)
+		}
+	}
+
+	if name := strings.TrimSpace(req.Name); name != "" {
+		existing.Name = name
+	}
+	if req.Port > 0 && req.Port <= 65535 {
+		existing.Port = req.Port
+	}
+	if bind := strings.TrimSpace(req.BindAddress); bind != "" {
+		existing.BindAddress = bind
+	}
+	if dp := strings.TrimSpace(req.DataPath); dp != "" {
+		existing.DataPath = config.ResolvePath(s.paths.AppRoot, dp)
+	}
+
+	saved, err := s.store.Update(existing)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+	s.notifyListChanged()
+	return s.toView(saved), nil
+}
+
+// StartInstance initializes (if needed), updates portable config paths, and starts the service.
+func (s *InstanceService) StartInstance(id string) (config.InstanceView, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	adp, err := adapter.GetAdapter(existing.Engine)
+	if err != nil {
+		return s.toView(existing), err
+	}
+
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	checkPort := true
+	if s.settingsStore != nil {
+		checkPort = s.settingsStore.Get().AutoCheckPortBeforeStart
+	}
+
+	initializedNow, startErr := s.procMgr.Start(context.Background(), resolved, adp, checkPort)
+	if initializedNow {
+		existing.Initialized = true
+		if updated, uErr := s.store.Update(existing); uErr == nil {
+			existing = updated
+		}
+	}
+	return s.toView(existing), startErr
+}
+
+// StopInstance gracefully stops a running service instance.
+func (s *InstanceService) StopInstance(id string) (config.InstanceView, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	adp, err := adapter.GetAdapter(existing.Engine)
+	if err != nil {
+		return s.toView(existing), err
+	}
+
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	stopErr := s.procMgr.Stop(context.Background(), resolved, adp)
+	return s.toView(existing), stopErr
+}
+
+// RestartInstance gracefully stops and starts an instance.
+func (s *InstanceService) RestartInstance(id string) (config.InstanceView, error) {
+	if _, err := s.StopInstance(id); err != nil {
+		return config.InstanceView{}, err
+	}
+	return s.StartInstance(id)
+}
+
+// StopAllInstances gracefully stops all running instances before quitting.
+func (s *InstanceService) StopAllInstances() {
+	if s.procMgr == nil {
+		return
+	}
+	s.procMgr.StopAll(context.Background(), func(id string) (adapter.ResolvedInstance, adapter.ServiceAdapter, bool) {
+		inst, ok := s.store.GetByID(id)
+		if !ok {
+			return adapter.ResolvedInstance{}, nil, false
+		}
+		adp, err := adapter.GetAdapter(inst.Engine)
+		if err != nil {
+			return adapter.ResolvedInstance{}, nil, false
+		}
+		return adapter.ResolveInstance(s.paths, inst), adp, true
+	})
+}
+
+// RemoveInstance removes an instance record and optionally deletes its installation folder.
+func (s *InstanceService) RemoveInstance(id string, deleteFiles bool) error {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return fmt.Errorf("未找到指定实例: %s", id)
+	}
+
+	if s.procMgr != nil {
+		st := s.procMgr.Snapshot(id)
+		if st.Status == process.StatusRunning || st.Status == process.StatusStarting || st.Status == process.StatusStopping {
+			return fmt.Errorf("请先停止 %s 再移除", existing.Name)
+		}
+	}
+
+	if deleteFiles {
+		resolvedInstall := config.ResolvePath(s.paths.AppRoot, existing.InstallPath)
+		if err := ensureSafeDeleteDir(s.paths.AppRoot, resolvedInstall); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(resolvedInstall); err != nil {
+			return fmt.Errorf("删除本地文件失败: %w", err)
+		}
+	}
+
+	if _, err := s.store.Remove(id); err != nil {
+		return err
+	}
+	s.notifyListChanged()
+	return nil
+}
+
+// OpenInstanceTerminal opens a Windows command prompt positioned at the instance directory.
+func (s *InstanceService) OpenInstanceTerminal(id string) error {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return fmt.Errorf("未找到指定实例: %s", id)
+	}
+
+	installDir := config.ResolvePath(s.paths.AppRoot, existing.InstallPath)
+	workDir := installDir
+	if existing.Engine == "mysql" && dirExists(filepath.Join(installDir, "bin")) {
+		workDir = filepath.Join(installDir, "bin")
+	}
+	if !dirExists(workDir) {
+		return fmt.Errorf("目录不存在: %s", workDir)
+	}
+
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
+	}
+
+	cmd := buildWindowsTerminalCmd(workDir)
+	return cmd.Start()
+}
+
+// OpenInstanceClientCLI opens a terminal and launches mysql.exe or redis-cli.exe connected to the instance.
+func (s *InstanceService) OpenInstanceClientCLI(id string) error {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return fmt.Errorf("未找到指定实例: %s", id)
+	}
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
+	}
+
+	workDir, args, err := resolveClientCLIArgs(existing, resolved)
+	if err != nil {
+		return err
+	}
+
+	cmd := buildWindowsClientCLICmd(workDir, args)
+	return cmd.Start()
+}
+
+// GetInstanceConfig loads both structured FormConfig and raw config file contents for the Config Drawer.
+func (s *InstanceService) GetInstanceConfig(id string) (InstanceConfigBundle, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return InstanceConfigBundle{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	form, err := adapter.ReadFormConfig(resolved)
+	if err != nil {
+		return InstanceConfigBundle{}, err
+	}
+	raw, err := adapter.ReadRawConfig(resolved)
+	if err != nil {
+		return InstanceConfigBundle{}, err
+	}
+	isRunning := false
+	if s.procMgr != nil {
+		st := s.procMgr.Snapshot(id)
+		isRunning = st.Status == process.StatusRunning || st.Status == process.StatusStarting
+	}
+	return InstanceConfigBundle{
+		ConfigPath: resolved.ResolvedConfigPath,
+		Form:       form,
+		Raw:        raw,
+		IsRunning:  isRunning,
+	}, nil
+}
+
+// SaveInstanceFormConfig writes structured configuration changes and syncs port/bindAddress metadata.
+func (s *InstanceService) SaveInstanceFormConfig(id string, form adapter.FormConfig) (config.InstanceView, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	if err := adapter.WriteFormConfig(resolved, form); err != nil {
+		return config.InstanceView{}, err
+	}
+
+	if form.Port > 0 && form.Port <= 65535 {
+		existing.Port = form.Port
+	}
+	if strings.TrimSpace(form.BindAddress) != "" {
+		existing.BindAddress = strings.TrimSpace(form.BindAddress)
+	}
+	saved, err := s.store.Update(existing)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+	s.notifyListChanged()
+	return s.toView(saved), nil
+}
+
+// SaveInstanceRawConfig validates and saves raw configuration text and syncs port/bindAddress metadata.
+func (s *InstanceService) SaveInstanceRawConfig(id string, rawContent string) (config.InstanceView, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	resolved := adapter.ResolveInstance(s.paths, existing)
+	port, bindAddr, err := adapter.SaveRawConfig(resolved, rawContent)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+
+	if port > 0 && port <= 65535 {
+		existing.Port = port
+	}
+	if strings.TrimSpace(bindAddr) != "" {
+		existing.BindAddress = strings.TrimSpace(bindAddr)
+	}
+	saved, err := s.store.Update(existing)
+	if err != nil {
+		return config.InstanceView{}, err
+	}
+	s.notifyListChanged()
+	return s.toView(saved), nil
+}
+
+func resolveClientCLIArgs(existing config.ServiceInstance, resolved adapter.ResolvedInstance) (string, []string, error) {
+	switch existing.Engine {
+	case "mysql":
+		workDir := filepath.Join(resolved.ResolvedInstallPath, "bin")
+		mysqlExe := filepath.Join(workDir, "mysql.exe")
+		if _, err := os.Stat(mysqlExe); err != nil {
+			return "", nil, fmt.Errorf("未找到 mysql.exe 客户端: %s", mysqlExe)
+		}
+		return workDir, []string{"mysql.exe", "-h", "127.0.0.1", "-P", strconv.Itoa(existing.Port), "-u", "root"}, nil
+	case "redis":
+		workDir := filepath.Dir(resolved.ExePath)
+		cliExe := filepath.Join(workDir, "redis-cli.exe")
+		if _, err := os.Stat(cliExe); err != nil {
+			return "", nil, fmt.Errorf("未找到 redis-cli.exe 客户端: %s", cliExe)
+		}
+		args := []string{"redis-cli.exe", "-h", "127.0.0.1", "-p", strconv.Itoa(existing.Port)}
+		if form, fErr := adapter.ReadFormConfig(resolved); fErr == nil && form.RequirePass != "" {
+			args = append(args, "-a", form.RequirePass)
+		}
+		return workDir, args, nil
+	default:
+		return "", nil, fmt.Errorf("不支持的引擎: %s", existing.Engine)
+	}
+}
+
+func buildWindowsTerminalCmd(workDir string) *exec.Cmd {
+	cmd := exec.Command("cmd.exe")
+	cmd.Dir = workDir
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow: true,
+		CmdLine:    `cmd.exe /c start "DataManager 终端" cmd.exe`,
+	}
+	return cmd
+}
+
+func buildWindowsClientCLICmd(workDir string, clientArgs []string) *exec.Cmd {
+	escaped := make([]string, len(clientArgs))
+	for i, a := range clientArgs {
+		escaped[i] = syscall.EscapeArg(a)
+	}
+	cmd := exec.Command("cmd.exe")
+	cmd.Dir = workDir
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow: true,
+		CmdLine:    fmt.Sprintf(`cmd.exe /c start "DataManager CLI" cmd.exe /K %s`, strings.Join(escaped, " ")),
+	}
+	return cmd
+}
+
+func (s *InstanceService) toView(inst config.ServiceInstance) config.InstanceView {
+	resolved := adapter.ResolveInstance(s.paths, inst)
+
+	status := process.StatusStopped
+	pid := 0
+	startedAt := ""
+	lastError := ""
+	if s.procMgr != nil {
+		st := s.procMgr.Snapshot(inst.ID)
+		status = st.Status
+		pid = st.PID
+		startedAt = st.StartedAt
+		lastError = st.LastError
+	}
+
+	connStr := ""
+	if adp, err := adapter.GetAdapter(inst.Engine); err == nil {
+		connStr = adp.ConnectionString(resolved)
+	}
+
+	return config.InstanceView{
+		ServiceInstance:     inst,
+		ResolvedInstallPath: resolved.ResolvedInstallPath,
+		ResolvedDataPath:    resolved.ResolvedDataPath,
+		ResolvedConfigPath:  resolved.ResolvedConfigPath,
+		ResolvedLogPath:     resolved.ResolvedLogPath,
+		IsPortableRelative:  config.IsPortableRelative(inst.InstallPath),
+		InstallDirExists:    dirExists(resolved.ResolvedInstallPath),
+		ExeExists:           adapter.ExeExistsForInstance(inst.Engine, resolved.ResolvedInstallPath),
+		Status:              status,
+		PID:                 pid,
+		StartedAt:           startedAt,
+		LastError:           lastError,
+		ConnectionString:    connStr,
+	}
+}
+
+func (s *InstanceService) notifyListChanged() {
+	if s.onListChanged != nil {
+		s.onListChanged()
+	}
+}
+
+func ensureSafeDeleteDir(appRoot, target string) error {
+	cleaned := filepath.Clean(target)
+	if cleaned == "" || cleaned == "." || cleaned == string(filepath.Separator) {
+		return fmt.Errorf("拒绝删除危险路径: %s", target)
+	}
+	if filepath.VolumeName(cleaned)+string(filepath.Separator) == cleaned {
+		return fmt.Errorf("拒绝删除磁盘根目录: %s", cleaned)
+	}
+	if strings.EqualFold(cleaned, filepath.Clean(appRoot)) {
+		return fmt.Errorf("拒绝删除软件主目录: %s", cleaned)
+	}
+	return nil
+}
+
+func dirExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+func newInstanceID(engine string) string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("inst_%s_%d_%s", engine, time.Now().Unix(), hex.EncodeToString(b))
+}

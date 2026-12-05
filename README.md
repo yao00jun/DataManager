@@ -1,0 +1,94 @@
+# DataManager · 绿色数据库与缓存服务管家
+
+**DataManager** 是一款专为 Windows 10 / Windows 11（x64）打造的**轻量级、纯绿色便携版开源数据库与缓存服务管家**，基于 `Wails v3 + Go + Vue 3 + TypeScript + Naive UI` 构建。
+
+无需系统安装向导、不写 Windows 注册表、不污染全局环境变量，即可在一台电脑甚至随身移动硬盘上同时管理多版本 **MySQL** 与 **Redis**。
+
+---
+
+## 核心特性（v0.2.0）
+
+- **纯绿色便携与自定义路径**：
+  - 位于主程序根目录内的路径自动以相对路径保存，整体复制或改盘符后再次启动依然可用；
+  - 支持自定义默认安装目录、默认备份目录，也可在安装或导入单个实例时指定跨盘符目录与独立 `DataDir`。
+- **在线软件仓库与本地包导入**：
+  - 内置 `MySQL 8.4.13.1 LTS`、`MySQL 8.0.46`、`MySQL 5.7.44` 官方绿色包及 `Redis 8.12.1`、`7.4.7`、`5.0.14.1` Windows 开源构建包清单；
+  - 支持系统代理与手动 HTTP 代理、下载取消、SHA256 校验与 ZipSlip 安全解压；
+  - 支持直接导入电脑本地已解压的 MySQL / Redis 文件夹。
+- **服务生命周期与安全托管**：
+  - MySQL 首次启动自动执行 `--initialize-insecure` 初始化，优先通过 `mysqladmin shutdown` 优雅停止；
+  - Redis 支持密码 `PING` 探测与 `SHUTDOWN SAVE` 存盘退出，兼容带路径或相对配置传参；
+  - 启动前自动探测端口占用，配合 Windows Job Object 托管进程树，退出主程序“停止服务并退出”后不留后台僵尸进程。
+- **项目服务组一键批启停（M5）**：
+  - 按业务项目自由组合 MySQL 与 Redis 实例，支持设定启动顺序与“端口互斥自动切换”（例如在同一 `3306` 端口上从 MySQL 8.4 一键切换为 MySQL 5.7）；
+  - 系统托盘右键菜单同步列出服务组开关，不打开主窗口也能一键启停整组。
+- **软件版本隔离的 SQL 与 Redis 快照备份还原（M6）**：
+  - 每个实例按 `<engine>-<version>` 自动分目录隔离存放（如 `backups/mysql-8.4.13.1/`、`backups/mysql-5.7.44/`、`backups/redis-7.4.7/`），历史备份列表互不混淆；
+  - MySQL 支持刷新展示业务库与系统库连接状态，调用 `mysqldump.exe` 热备不锁表导出 `.sql` / `.sql.gz`，支持勾选特定库或仅导表结构，并可直接一键还原导入（支持自动建库）；
+  - Redis 支持触发 `BGSAVE` 并安全导出带版本与时间戳的 `.rdb` 快照。
+- **常用辅助与桌面集成**：
+  - 2000 行环形实时日志查看、表单 + `CodeMirror 6` 源码双模式配置编辑器、一键拉起独立 `mysql.exe` / `redis-cli.exe` 终端窗口；
+  - Wails v3 原生单实例防多开唤醒、系统托盘常驻、VC++ x64 运行库与 WebView2 环境自检。
+
+---
+
+## 便携目录结构
+
+```text
+DataManager/
+├── bin/
+│   └── datamanager.exe         # 编译生成的单文件主程序
+├── data/                       # 管家配置与实例清单（随主目录迁移）
+│   ├── settings.json           # 全局设置（默认安装/备份目录、代理、主题、关窗行为）
+│   ├── instances.json          # 已纳管服务实例列表
+│   ├── groups.json             # 项目服务组配置
+│   └── logs/                   # 管家自身日志
+├── backups/                    # 默认备份根目录（按软件+版本分目录隔离）
+│   ├── mysql-8.4.13.1/
+│   ├── mysql-5.7.44/
+│   └── redis-7.4.7/
+├── downloads/                  # 下载临时目录（完成解压后清理）
+└── services/                   # 默认软件安装目录
+```
+
+---
+
+## 技术栈
+
+- **桌面运行时**：Wails CLI `v3.1.0`（Windows 原生 Edge WebView2）
+- **后端**：Go `1.26`（`golang.org/x/sys/windows`、`gopkg.in/ini.v1`）
+- **前端**：Vue 3 + TypeScript + Vite + Pinia + Naive UI + CodeMirror 6
+
+---
+
+## 本地开发与构建
+
+### 环境要求
+- Go `1.26+`
+- Node.js & npm
+- Wails CLI `v3.1.0`
+
+### 常用命令
+
+```powershell
+# 运行后端全量单元测试
+go test -count=1 ./...
+
+# 仅重新生成 Go -> TypeScript 绑定
+wails3 generate bindings -ts -clean
+
+# 启动热重载开发模式
+wails3 dev
+
+# 编译生产版本（输出到 bin/datamanager.exe）
+wails3 build
+```
+
+---
+
+## 相关文档
+
+- [产品需求文档（PRD）](./docs/PRD.md)
+- [技术架构与规格说明书（SPEC）](./docs/SPEC.md)
+- [开发进度追踪（PROGRESS）](./docs/PROGRESS.md)
+- [版本更新日志（CHANGELOG）](./CHANGELOG.md)

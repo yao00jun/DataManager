@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A DataManager application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/datamanager.exe %u
+Terminal=false
+Type=Application
+Icon=datamanager.exe
+Categories=Utility;
+StartupWMClass=datamanager.exe
+
+ 
