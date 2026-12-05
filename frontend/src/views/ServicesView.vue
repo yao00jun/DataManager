@@ -3,10 +3,12 @@ import { ref } from 'vue'
 import {
   NAlert,
   NButton,
+  NButtonGroup,
   NCard,
   NCheckbox,
   NDescriptions,
   NDescriptionsItem,
+  NDropdown,
   NEmpty,
   NGi,
   NGrid,
@@ -20,6 +22,7 @@ import {
 import {
   AddOutline,
   ArchiveOutline,
+  ChevronDownOutline,
   CodeSlashOutline,
   CopyOutline,
   CreateOutline,
@@ -240,9 +243,77 @@ async function handleOpenDir(path: string) {
 
 async function handleOpenTerminal(inst: InstanceView) {
   try {
-    await instancesStore.openTerminal(inst.id)
+    await instancesStore.openEnvTerminal(inst.id, 'cmd', '')
   } catch (err) {
     message.error(`打开终端失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+const instanceTerminalOptions = [
+  { label: '打开 CMD（前置当前版本 PATH）', key: 'cmd' },
+  { label: '打开 PowerShell（前置当前版本 PATH）', key: 'powershell' },
+  { label: '选目录打开 PowerShell...', key: 'pick_powershell' },
+  { label: '选目录打开 CMD...', key: 'pick_cmd' },
+  { type: 'divider', key: 'd1' },
+  { label: '复制 PowerShell PATH 切换命令', key: 'copy_ps' },
+  { label: '复制 CMD PATH 切换命令', key: 'copy_cmd' },
+]
+
+const groupTerminalOptions = [
+  { label: '打开 PowerShell（注入整组 PATH）', key: 'powershell' },
+  { label: '打开 CMD（注入整组 PATH）', key: 'cmd' },
+  { label: '选目录打开 PowerShell...', key: 'pick_powershell' },
+  { label: '选目录打开 CMD...', key: 'pick_cmd' },
+  { type: 'divider', key: 'd1' },
+  { label: '复制 PowerShell PATH 切换命令', key: 'copy_ps' },
+  { label: '复制 CMD PATH 切换命令', key: 'copy_cmd' },
+]
+
+async function handleInstanceTerminalAction(inst: InstanceView, key: string) {
+  try {
+    if (key === 'cmd' || key === 'powershell') {
+      await instancesStore.openEnvTerminal(inst.id, key, '')
+      return
+    }
+    if (key === 'pick_powershell' || key === 'pick_cmd') {
+      const picked = await appStore.pickDirectory('选择要在其中激活环境终端的目录')
+      if (!picked) return
+      const shell = key === 'pick_powershell' ? 'powershell' : 'cmd'
+      await instancesStore.openEnvTerminal(inst.id, shell, picked)
+      return
+    }
+    if (key === 'copy_ps' || key === 'copy_cmd') {
+      const info = await instancesStore.getEnvTerminalInfo(inst.id)
+      const snippet = key === 'copy_ps' ? info.powerShellSnippet : info.cmdSnippet
+      await navigator.clipboard.writeText(snippet)
+      message.success(`已复制 ${key === 'copy_ps' ? 'PowerShell' : 'CMD'} 临时 PATH 命令（关闭原终端即失效）`)
+    }
+  } catch (err) {
+    message.error(`操作失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleGroupTerminalAction(grp: ServiceGroupView, key: string) {
+  try {
+    if (key === 'cmd' || key === 'powershell') {
+      await groupsStore.openEnvTerminal(grp.id, key, '')
+      return
+    }
+    if (key === 'pick_powershell' || key === 'pick_cmd') {
+      const picked = await appStore.pickDirectory('选择项目目录并打开服务组环境终端', grp.resolvedWorkDir)
+      if (!picked) return
+      const shell = key === 'pick_powershell' ? 'powershell' : 'cmd'
+      await groupsStore.openEnvTerminal(grp.id, shell, picked)
+      return
+    }
+    if (key === 'copy_ps' || key === 'copy_cmd') {
+      const info = await groupsStore.getEnvTerminalInfo(grp.id)
+      const snippet = key === 'copy_ps' ? info.powerShellSnippet : info.cmdSnippet
+      await navigator.clipboard.writeText(snippet)
+      message.success(`已复制「${grp.name}」整组 ${key === 'copy_ps' ? 'PowerShell' : 'CMD'} 临时 PATH 命令`)
+    }
+  } catch (err) {
+    message.error(`打开环境终端失败: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -343,6 +414,16 @@ async function confirmRemove() {
               >
                 停止整组
               </n-button>
+              <n-dropdown
+                trigger="click"
+                :options="groupTerminalOptions"
+                @select="(k) => handleGroupTerminalAction(grp, String(k))"
+              >
+                <n-button size="tiny" secondary>
+                  <template #icon><n-icon><TerminalOutline /></n-icon></template>
+                  环境终端
+                </n-button>
+              </n-dropdown>
               <n-button size="tiny" quaternary @click="openEditGroup(grp)">编辑</n-button>
               <n-button size="tiny" quaternary type="error" @click="handleDeleteGroup(grp)">删</n-button>
             </n-space>
@@ -359,6 +440,9 @@ async function confirmRemove() {
               {{ m.name }} (:{{ m.port }})
             </n-tag>
           </n-space>
+          <n-text v-if="grp.workDir" depth="3" style="font-size: 11px; display: block; margin-top: 4px">
+            工作目录: {{ grp.resolvedWorkDir }}
+          </n-text>
         </div>
       </div>
     </n-card>
@@ -516,10 +600,21 @@ async function confirmRemove() {
                 <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
                 CLI
               </n-button>
-              <n-button size="tiny" secondary @click="handleOpenTerminal(inst)">
-                <template #icon><n-icon><TerminalOutline /></n-icon></template>
-                终端
-              </n-button>
+              <n-button-group size="tiny">
+                <n-button size="tiny" secondary @click="handleOpenTerminal(inst)">
+                  <template #icon><n-icon><TerminalOutline /></n-icon></template>
+                  环境终端
+                </n-button>
+                <n-dropdown
+                  trigger="click"
+                  :options="instanceTerminalOptions"
+                  @select="(k) => handleInstanceTerminalAction(inst, String(k))"
+                >
+                  <n-button size="tiny" secondary style="padding: 0 5px">
+                    <template #icon><n-icon><ChevronDownOutline /></n-icon></template>
+                  </n-button>
+                </n-dropdown>
+              </n-button-group>
               <n-button size="tiny" secondary @click="handleOpenDir(inst.resolvedInstallPath)">
                 <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
                 目录

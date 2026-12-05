@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -16,6 +17,7 @@ type ServiceGroup struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
 	Description   string   `json:"description"`
+	WorkDir       string   `json:"workDir"`
 	InstanceIDs   []string `json:"instanceIds"`
 	StopConflicts bool     `json:"stopConflicts"`
 	CreatedAt     string   `json:"createdAt"`
@@ -105,12 +107,31 @@ func (s *GroupsStore) GetByID(id string) (ServiceGroup, bool) {
 	return ServiceGroup{}, false
 }
 
+// Paths returns the AppPaths used by this store.
+func (s *GroupsStore) Paths() AppPaths {
+	return s.paths
+}
+
+// ResolveWorkDir returns the resolved working directory for a group (falling back to AppRoot when empty).
+func (s *GroupsStore) ResolveWorkDir(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return s.paths.AppRoot
+	}
+	return ResolvePath(s.paths.AppRoot, trimmed)
+}
+
 // Upsert inserts or updates a group atomically.
 func (s *GroupsStore) Upsert(g ServiceGroup) (ServiceGroup, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	g.InstanceIDs = dedupeNonEmpty(g.InstanceIDs)
+	if trimmedWork := strings.TrimSpace(g.WorkDir); trimmedWork != "" {
+		g.WorkDir, _ = NormalizeStoragePath(s.paths.AppRoot, ResolvePath(s.paths.AppRoot, trimmedWork))
+	} else {
+		g.WorkDir = ""
+	}
 	if g.CreatedAt == "" {
 		g.CreatedAt = time.Now().Format(time.RFC3339)
 	}

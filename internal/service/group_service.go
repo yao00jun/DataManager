@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -25,10 +26,11 @@ type GroupMemberView struct {
 // ServiceGroupView enriches ServiceGroup with resolved member states and summary flags.
 type ServiceGroupView struct {
 	config.ServiceGroup
-	Members      []GroupMemberView `json:"members"`
-	RunningCount int               `json:"runningCount"`
-	TotalCount   int               `json:"totalCount"`
-	AllRunning   bool              `json:"allRunning"`
+	ResolvedWorkDir string            `json:"resolvedWorkDir"`
+	Members         []GroupMemberView `json:"members"`
+	RunningCount    int               `json:"runningCount"`
+	TotalCount      int               `json:"totalCount"`
+	AllRunning      bool              `json:"allRunning"`
 }
 
 // SaveGroupRequest is submitted when creating or updating a project service group.
@@ -36,6 +38,7 @@ type SaveGroupRequest struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
 	Description   string   `json:"description"`
+	WorkDir       string   `json:"workDir"`
 	InstanceIDs   []string `json:"instanceIds"`
 	StopConflicts bool     `json:"stopConflicts"`
 }
@@ -108,6 +111,7 @@ func (s *GroupService) SaveGroup(req SaveGroupRequest) (ServiceGroupView, error)
 		ID:            id,
 		Name:          name,
 		Description:   strings.TrimSpace(req.Description),
+		WorkDir:       strings.TrimSpace(req.WorkDir),
 		InstanceIDs:   req.InstanceIDs,
 		StopConflicts: req.StopConflicts,
 		CreatedAt:     createdAt,
@@ -260,12 +264,88 @@ func (s *GroupService) toView(g config.ServiceGroup) ServiceGroupView {
 
 	total := len(members)
 	return ServiceGroupView{
-		ServiceGroup: g,
-		Members:      members,
-		RunningCount: running,
-		TotalCount:   total,
-		AllRunning:   total > 0 && running == total,
+		ServiceGroup:    g,
+		ResolvedWorkDir: s.store.ResolveWorkDir(g.WorkDir),
+		Members:         members,
+		RunningCount:    running,
+		TotalCount:      total,
+		AllRunning:      total > 0 && running == total,
 	}
+}
+
+// GetGroupEnvTerminalInfo returns the combined tool dirs, resolved work dir, and PATH snippets for a group.
+func (s *GroupService) GetGroupEnvTerminalInfo(id string) (EnvTerminalInfo, error) {
+	group, ok := s.store.GetByID(id)
+	if !ok {
+		return EnvTerminalInfo{}, fmt.Errorf("未找到指定服务组: %s", id)
+	}
+
+	dirs, _, err := s.collectGroupToolDirs(group)
+	if err != nil {
+		return EnvTerminalInfo{}, err
+	}
+	workDir := s.store.ResolveWorkDir(group.WorkDir)
+	return EnvTerminalInfo{
+		Label:             group.Name,
+		WorkDir:           workDir,
+		ToolDirs:          dirs,
+		PowerShellSnippet: buildShellPathSnippet(dirs, "powershell"),
+		CMDSnippet:        buildShellPathSnippet(dirs, "cmd"),
+	}, nil
+}
+
+// OpenGroupEnvTerminal opens a CMD or PowerShell terminal with all group members' tool dirs prepended to PATH.
+func (s *GroupService) OpenGroupEnvTerminal(id string, shell string, customWorkDir string) error {
+	group, ok := s.store.GetByID(id)
+	if !ok {
+		return fmt.Errorf("未找到指定服务组: %s", id)
+	}
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
+	}
+
+	dirs, labels, err := s.collectGroupToolDirs(group)
+	if err != nil {
+		return err
+	}
+
+	workDir := strings.TrimSpace(customWorkDir)
+	if workDir != "" {
+		workDir = config.ResolvePath(s.store.Paths().AppRoot, workDir)
+	} else {
+		workDir = s.store.ResolveWorkDir(group.WorkDir)
+	}
+	if !dirExists(workDir) {
+		return fmt.Errorf("工作目录不存在: %s", workDir)
+	}
+
+	cmd := buildEnvTerminalCmd(workDir, dirs, shell, group.Name, labels)
+	return cmd.Start()
+}
+
+func (s *GroupService) collectGroupToolDirs(group config.ServiceGroup) ([]string, []string, error) {
+	paths := s.store.Paths()
+	dirs := make([]string, 0, len(group.InstanceIDs))
+	labels := make([]string, 0, len(group.InstanceIDs))
+
+	for _, mid := range group.InstanceIDs {
+		inst, exists := s.instStore.GetByID(mid)
+		if !exists {
+			continue
+		}
+		toolDir, err := resolveInstanceToolDir(paths, inst)
+		if err != nil {
+			return nil, nil, fmt.Errorf("成员「%s」工具目录不可用: %w", inst.Name, err)
+		}
+		dirs = append(dirs, toolDir)
+		labels = append(labels, fmt.Sprintf("%s :%d", inst.Name, inst.Port))
+	}
+
+	dirs = dedupeCleanDirs(dirs)
+	if len(dirs) == 0 {
+		return nil, nil, fmt.Errorf("服务组「%s」内没有可用的成员工具目录", group.Name)
+	}
+	return dirs, labels, nil
 }
 
 func newGroupID() string {

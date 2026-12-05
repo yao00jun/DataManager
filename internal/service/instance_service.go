@@ -288,27 +288,57 @@ func (s *InstanceService) RemoveInstance(id string, deleteFiles bool) error {
 	return nil
 }
 
-// OpenInstanceTerminal opens a Windows command prompt positioned at the instance directory.
+// OpenInstanceTerminal opens a Windows command prompt positioned at the instance tool directory with its PATH prepended.
 func (s *InstanceService) OpenInstanceTerminal(id string) error {
+	return s.OpenInstanceEnvTerminal(id, "cmd", "")
+}
+
+// GetInstanceEnvTerminalInfo returns the tool directory and ready-to-paste PATH snippets for an instance.
+func (s *InstanceService) GetInstanceEnvTerminalInfo(id string) (EnvTerminalInfo, error) {
+	existing, ok := s.store.GetByID(id)
+	if !ok {
+		return EnvTerminalInfo{}, fmt.Errorf("未找到指定实例: %s", id)
+	}
+	toolDir, err := resolveInstanceToolDir(s.paths, existing)
+	if err != nil {
+		return EnvTerminalInfo{}, err
+	}
+	dirs := []string{toolDir}
+	return EnvTerminalInfo{
+		Label:             fmt.Sprintf("%s (:%d)", existing.Name, existing.Port),
+		WorkDir:           toolDir,
+		ToolDirs:          dirs,
+		PowerShellSnippet: buildShellPathSnippet(dirs, "powershell"),
+		CMDSnippet:        buildShellPathSnippet(dirs, "cmd"),
+	}, nil
+}
+
+// OpenInstanceEnvTerminal opens a CMD or PowerShell window with the instance tool directory prepended to PATH.
+func (s *InstanceService) OpenInstanceEnvTerminal(id string, shell string, customWorkDir string) error {
 	existing, ok := s.store.GetByID(id)
 	if !ok {
 		return fmt.Errorf("未找到指定实例: %s", id)
 	}
-
-	installDir := config.ResolvePath(s.paths.AppRoot, existing.InstallPath)
-	workDir := installDir
-	if existing.Engine == "mysql" && dirExists(filepath.Join(installDir, "bin")) {
-		workDir = filepath.Join(installDir, "bin")
-	}
-	if !dirExists(workDir) {
-		return fmt.Errorf("目录不存在: %s", workDir)
-	}
-
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
 	}
 
-	cmd := buildWindowsTerminalCmd(workDir)
+	toolDir, err := resolveInstanceToolDir(s.paths, existing)
+	if err != nil {
+		return err
+	}
+	workDir := strings.TrimSpace(customWorkDir)
+	if workDir == "" {
+		workDir = toolDir
+	} else {
+		workDir = config.ResolvePath(s.paths.AppRoot, workDir)
+		if !dirExists(workDir) {
+			return fmt.Errorf("指定工作目录不存在: %s", workDir)
+		}
+	}
+
+	label := fmt.Sprintf("%s (:%d)", existing.Name, existing.Port)
+	cmd := buildEnvTerminalCmd(workDir, []string{toolDir}, shell, existing.Name, []string{label})
 	return cmd.Start()
 }
 

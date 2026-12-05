@@ -5,6 +5,7 @@ import type { DetectedInstall, FormConfig } from '../../bindings/datamanager/int
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import type { RuntimeState } from '../../bindings/datamanager/internal/process/models'
 import type {
+  EnvTerminalInfo,
   ImportLocalRequest,
   InstanceConfigBundle,
   UpdateInstanceRequest,
@@ -126,6 +127,14 @@ export const useInstancesStore = defineStore('instances', () => {
     await InstanceService.OpenInstanceTerminal(id)
   }
 
+  async function openEnvTerminal(id: string, shell = 'cmd', customWorkDir = '') {
+    await InstanceService.OpenInstanceEnvTerminal(id, shell, customWorkDir)
+  }
+
+  async function getEnvTerminalInfo(id: string): Promise<EnvTerminalInfo> {
+    return InstanceService.GetInstanceEnvTerminalInfo(id)
+  }
+
   async function openClientCLI(id: string) {
     await InstanceService.OpenInstanceClientCLI(id)
   }
@@ -163,6 +172,8 @@ export const useInstancesStore = defineStore('instances', () => {
     updateInstance,
     removeInstance,
     openTerminal,
+    openEnvTerminal,
+    getEnvTerminalInfo,
     openClientCLI,
     getInstanceConfig,
     saveInstanceFormConfig,

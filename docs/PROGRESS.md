@@ -2,17 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v0.2.0`（M5 项目服务组 + M6 软件版本隔离备份/还原）全部里程碑与真机实测已验收通过！**  
-> **最后更新**：2026-12-06 02:38
+> **当前阶段**：**`v0.3.0`（`P0`、`M0`–`M7`）全部里程碑与真机实测均已验收通过！**  
+> **最后更新**：2026-12-06 03:07
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v0.2.0`（`P0`、`M0`–`M6`）全部里程碑、单元测试与真机验收均已由驾驶员确认通过，项目正式收官！**
-- **交付产物**：`bin/datamanager.exe` 单文件绿色可执行程序，配合同级 `data/`、`services/`、`backups/` 即组成完整便携目录。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 generate bindings` 零错误、`vue-tsc && vite build` 与 `wails3 build` 全部通过。
-- **后续可选演进方向（Growth Tracks）**：重写根目录 `README.md` 并初始化 Git 仓库发布；或按第 5 节扩展临时终端 `PATH` 环境变量切换、定时自动备份与 MariaDB / PostgreSQL / MongoDB / MinIO 适配器。
+- **当前状态**：**`v0.3.0`（含 M7 临时终端 `PATH` 一键切换）已全面完成编码、全量单元测试、编译打包与真机实测验收。**
+- **当前下一步**：可将当前 `v0.3.0` 提交本地 Git 标签归档并导出绿色发布压缩包，或继续规划下一项扩展功能（如定时自动备份、PostgreSQL / MariaDB / MongoDB 适配器）。
+- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.31 MB`）。
 
 ---
 
@@ -34,6 +33,7 @@
 | **M4** | 配置编辑器与绿色打包 | 表单/源码双模式配置、VC++ 缺库检测、单实例互斥、`wails3 build` 打包 | ✅ 已完成 | 100% | 全量 7 包单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M5** | 项目服务组一键批启停 | `data/groups.json` 分组编排、按序批启停、端口互斥切换、托盘快捷组菜单 | ✅ 已完成 | 100% | 全量单测 + 驾驶员真机验收通过 |
 | **M6** | 软件版本隔离备份与还原 | 按 `<engine>-<version>` 隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | ✅ 已完成 | 100% | 全量单测 + 版本隔离与库列表刷新真机验收通过 |
+| **M7** | 临时终端 PATH 一键切换 | 单实例/服务组前置 `PATH` 环境终端、CMD/PowerShell 双壳、复制 `PATH` 命令 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 
 ---
 
@@ -130,3 +130,12 @@
 - [x] **M6.2 Redis RDB 快照备份**：发送 `BGSAVE` 等待落盘并导出带版本与时间戳 `.rdb` 文件
 - [x] **M6.3 软件版本隔离备份服务与前端抽屉 (`BackupService` + `BackupDrawer`)**：按 `<engine>-<version>` 子目录隔离存储与历史查看、支持自定义目录、刷新状态提示、一键导出与一键还原
 - [x] **M5/M6 真机实测验收**：已完成服务组批启停与切换、版本隔离备份目录/列表展示、MySQL 库列表刷新与导出还原、Redis `BGSAVE` 快照真机验收
+
+---
+
+## 7. v0.3.0 迭代阶段：M7 临时终端 PATH 一键切换
+
+- [x] **M7.1 后端进程环境注入与工具目录解析 (`internal/service/env_terminal.go`)**：实现 `resolveInstanceToolDir`、`prependPathEnv`（去重前置 `PATH`）、`buildEnvTerminalCmd`（支持 `cmd` / `powershell`）与 `buildShellPathSnippet`（生成可粘贴到集成终端的临时命令），补充含中文与空格路径单元测试
+- [x] **M7.2 实例与服务组能力接入 (`InstanceService` + `GroupService` + `groups.go`)**：单实例支持以当前工具 `PATH` 打开 CMD/PowerShell 与复制切换命令；`ServiceGroup` 支持可选 `WorkDir` 并支持为整组同时注入多个成员工具目录后启动环境终端
+- [x] **M7.3 前端界面入口 (`ServicesView` + `GroupModal`)**：服务组弹窗新增可选工作目录设置；服务组卡片与实例卡片接入环境终端下拉/快捷操作（支持 CMD、PowerShell、复制 PowerShell/CMD 切换脚本）
+- [x] **M7.4 编译与真机验收**：已跑通 `go test -count=1 ./...` 与 `wails3 build`（`13.31 MB`），驾驶员已在真机完成单实例、服务组工作目录及 CMD/PowerShell/片段复制全项验收

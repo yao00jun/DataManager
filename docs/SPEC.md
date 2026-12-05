@@ -293,6 +293,16 @@ type ServiceAdapter interface {
 - Windows 下官方编译的 MySQL 8.x 通常依赖 **Microsoft Visual C++ Redistributable (x64)**（如 `vcruntime140_1.dll`）。
 - 在启动 MySQL 前或软件“环境自检”页中，检测系统 `System32` 下是否存在关键 DLL；若缺失且 MySQL 启动报错退出（例如常见退出码 `-1073741515 / 0xC0000135`），立即在 UI 给出中文明确引导和官方下载链接，避免用户一脸懵。
 
+### 5.9 临时终端 PATH 一键注入（M7 设计）
+- **进程环境块直接继承（防转义破坏）**：
+  - 在 `InstanceService` 与 `GroupService` 构造独立终端命令时，使用 `prependPathEnv(os.Environ(), dirs)` 生成去重且保持成员顺序的前置 `PATH` 环境变量数组直接赋值给 `cmd.Env`，再通过 `cmd.exe /c start "<标题>" ...` 派生新终端窗口。
+  - 新开窗口天然继承完整的 UTF-16 `CreateProcessW` 环境变量块，避免在命令行里拼接超长 `set PATH=...` 时遇到 `&`、`(`、`)`、空格或中文路径导致的引号截断问题。
+- **双壳支持与 IDE 片段生成**：
+  - `shell` 支持 `"cmd"` 与 `"powershell"`：CMD 使用 `cmd.exe /K` 展示 `[DataManager 环境]` 激活横幅；PowerShell 使用 `powershell.exe -NoExit -Command` 输出青/绿激活提示与已注入版本清单。
+  - `buildShellPathSnippet(dirs, shell)` 为复制按钮生成经过安全引号转义的 `set "PATH=...;%PATH%"`（CMD）与 `$env:Path = '...' + ';' + $env:Path`（PowerShell）指令，供用户在 VS Code 等集成终端内直接粘贴切换。
+- **单实例与服务组工作目录**：
+  - `config.ServiceGroup` 新增可选 `WorkDir string`（遵循 `NormalizeStoragePath` 双态便携路径存储）；打开服务组环境终端时优先进入 `WorkDir`（若留空则回退主目录 `AppRoot`），也可通过临时选择目录打开。
+
 ---
 
 ## 6. 建议代码仓库结构
@@ -342,6 +352,7 @@ e:\WorkSpace\DataManager\
 | **M4：配置编辑器与收尾打包** | 接入可视化配置表单 + CodeMirror 6 原始编辑、VC++ 缺库检测、单实例互斥、正式编译绿色版产物 | `wails3 build` 生成可独立拷贝的绿色版产物，完整跑通 PRD 第 7 节全部 7 条验收清单 |
 | **M5：项目服务组一键批启停** | 实现 `data/groups.json` 分组管理、`GroupService` 批量按序启停与端口互斥切换、系统托盘组快捷菜单 | 按项目新建 MySQL+Redis 服务组，可一键启停整组并在冲突端口间自动切换 |
 | **M6：软件版本隔离备份与还原** | 实现 `BackupService` 与 `BackupDrawer`，按 `<engine>-<version>` 目录隔离导出/还原 `.sql`/`.sql.gz` 与 Redis `.rdb` 快照 | MySQL 8.4/5.7 与 Redis 历史备份互不混淆；MySQL 可刷新展示业务库/系统库状态，导出导入与 RDB 快照均可用 |
+| **M7：临时终端 PATH 一键切换** | 增强实例/服务组终端注入前置 `PATH`，支持 CMD/PowerShell、服务组 `WorkDir` 与一键复制切换脚本 | 新开终端直接运行对应版本 `mysql`/`redis-cli`，系统永久 `PATH` 无改动 |
 
 ---
 

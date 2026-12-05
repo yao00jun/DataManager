@@ -22,6 +22,7 @@ export type {
     AppInfo,
     BackupRecord,
     CatalogItemView,
+    EnvTerminalInfo,
     ExportMySQLRequest,
     GroupBatchResult,
     GroupMemberView,

@@ -17,6 +17,7 @@ import {
 } from 'naive-ui'
 import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
 import type { ServiceGroupView } from '../../bindings/datamanager/internal/service/models'
+import { useAppStore } from '../stores/app'
 import { useGroupsStore } from '../stores/groups'
 import { useInstancesStore } from '../stores/instances'
 
@@ -30,6 +31,7 @@ const emit = defineEmits<{
 }>()
 
 const message = useMessage()
+const appStore = useAppStore()
 const groupsStore = useGroupsStore()
 const instancesStore = useInstancesStore()
 
@@ -38,6 +40,7 @@ const form = reactive({
   id: '',
   name: '',
   description: '',
+  workDir: '',
   instanceIds: [] as string[],
   stopConflicts: true,
 })
@@ -50,17 +53,26 @@ watch(
       form.id = grp.id
       form.name = grp.name
       form.description = grp.description
+      form.workDir = grp.workDir ?? ''
       form.instanceIds = [...(grp.instanceIds ?? [])]
       form.stopConflicts = grp.stopConflicts
     } else {
       form.id = ''
       form.name = ''
       form.description = ''
+      form.workDir = ''
       form.instanceIds = []
       form.stopConflicts = true
     }
   }
 )
+
+async function pickWorkDir() {
+  const selected = await appStore.pickDirectory('选择项目工作目录（用于打开环境终端）', form.workDir)
+  if (selected) {
+    form.workDir = selected
+  }
+}
 
 const selectedInstances = computed(() =>
   form.instanceIds
@@ -103,6 +115,7 @@ async function handleSave() {
       id: form.id,
       name: form.name,
       description: form.description,
+      workDir: form.workDir,
       instanceIds: form.instanceIds,
       stopConflicts: form.stopConflicts,
     })
@@ -131,6 +144,18 @@ async function handleSave() {
 
       <n-form-item label="备注说明">
         <n-input v-model:value="form.description" placeholder="可选：记录该组对应的业务项目" />
+      </n-form-item>
+
+      <n-form-item label="项目工作目录">
+        <div style="width: 100%">
+          <div style="display: flex; gap: 8px; width: 100%">
+            <n-input v-model:value="form.workDir" placeholder="可选：留空则默认定位到主程序目录" />
+            <n-button secondary @click="pickWorkDir">选择目录</n-button>
+          </div>
+          <n-text depth="3" style="font-size: 12px; display: block; margin-top: 4px">
+            点击服务组「环境终端」时，会直接定位到此目录，并把组内所有 MySQL/Redis 工具加入临时 PATH。
+          </n-text>
+        </div>
       </n-form-item>
 
       <n-form-item label="端口互斥切换">

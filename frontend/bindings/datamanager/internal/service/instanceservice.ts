@@ -39,6 +39,13 @@ export function GetInstanceConfig(id: string): $CancellablePromise<$models.Insta
 }
 
 /**
+ * GetInstanceEnvTerminalInfo returns the tool directory and ready-to-paste PATH snippets for an instance.
+ */
+export function GetInstanceEnvTerminalInfo(id: string): $CancellablePromise<$models.EnvTerminalInfo> {
+    return $Call.ByID(3065901760, id);
+}
+
+/**
  * ImportLocalInstance validates, registers, and persists an existing local MySQL/Redis folder.
  */
 export function ImportLocalInstance(req: $models.ImportLocalRequest): $CancellablePromise<config$0.InstanceView> {
@@ -67,7 +74,14 @@ export function OpenInstanceClientCLI(id: string): $CancellablePromise<void> {
 }
 
 /**
- * OpenInstanceTerminal opens a Windows command prompt positioned at the instance directory.
+ * OpenInstanceEnvTerminal opens a CMD or PowerShell window with the instance tool directory prepended to PATH.
+ */
+export function OpenInstanceEnvTerminal(id: string, shell: string, customWorkDir: string): $CancellablePromise<void> {
+    return $Call.ByID(2711843080, id, shell, customWorkDir);
+}
+
+/**
+ * OpenInstanceTerminal opens a Windows command prompt positioned at the instance tool directory with its PATH prepended.
  */
 export function OpenInstanceTerminal(id: string): $CancellablePromise<void> {
     return $Call.ByID(1628773381, id);

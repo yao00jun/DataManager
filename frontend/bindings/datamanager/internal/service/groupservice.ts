@@ -22,10 +22,24 @@ export function DeleteGroup(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * GetGroupEnvTerminalInfo returns the combined tool dirs, resolved work dir, and PATH snippets for a group.
+ */
+export function GetGroupEnvTerminalInfo(id: string): $CancellablePromise<$models.EnvTerminalInfo> {
+    return $Call.ByID(50152736, id);
+}
+
+/**
  * ListGroups returns all saved service groups with live member statuses.
  */
 export function ListGroups(): $CancellablePromise<$models.ServiceGroupView[] | null> {
     return $Call.ByID(1105798810);
+}
+
+/**
+ * OpenGroupEnvTerminal opens a CMD or PowerShell terminal with all group members' tool dirs prepended to PATH.
+ */
+export function OpenGroupEnvTerminal(id: string, shell: string, customWorkDir: string): $CancellablePromise<void> {
+    return $Call.ByID(872661080, id, shell, customWorkDir);
 }
 
 /**

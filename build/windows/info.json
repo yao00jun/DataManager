@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.2.0",
-		"product_version": "0.2.0"
+		"file_version": "0.3.0",
+		"product_version": "0.3.0"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.2.0",
-			"ProductVersion": "0.2.0",
+			"FileVersion": "0.3.0",
+			"ProductVersion": "0.3.0",
 			"CompanyName": "DataManager",
 			"FileDescription": "Windows 绿色便携版数据库与缓存服务管家",
 			"LegalCopyright": "© 2026, DataManager",

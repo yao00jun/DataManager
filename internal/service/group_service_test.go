@@ -52,17 +52,39 @@ func TestGroupServiceCRUDAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	projectDir := filepath.Join(tmpRoot, "projects", "shop")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
 	saved, err := grpSvc.SaveGroup(SaveGroupRequest{
 		Name:          "电商测试组",
 		Description:   "A + B 组合",
+		WorkDir:       projectDir,
 		InstanceIDs:   []string{v1.ID, v2.ID},
 		StopConflicts: true,
 	})
 	if err != nil {
 		t.Fatalf("SaveGroup failed: %v", err)
 	}
-	if saved.TotalCount != 2 || !saved.StopConflicts {
+	if saved.TotalCount != 2 || !saved.StopConflicts || saved.ResolvedWorkDir != projectDir {
 		t.Fatalf("unexpected group view: %+v", saved)
+	}
+
+	envInfo, err := grpSvc.GetGroupEnvTerminalInfo(saved.ID)
+	if err != nil {
+		t.Fatalf("GetGroupEnvTerminalInfo failed: %v", err)
+	}
+	if len(envInfo.ToolDirs) != 2 || envInfo.WorkDir != projectDir || envInfo.PowerShellSnippet == "" || envInfo.CMDSnippet == "" {
+		t.Fatalf("unexpected group envInfo: %+v", envInfo)
+	}
+
+	instEnv, err := instSvc.GetInstanceEnvTerminalInfo(v1.ID)
+	if err != nil {
+		t.Fatalf("GetInstanceEnvTerminalInfo failed: %v", err)
+	}
+	if len(instEnv.ToolDirs) != 1 || instEnv.ToolDirs[0] != r1Dir {
+		t.Fatalf("unexpected instance envInfo: %+v", instEnv)
 	}
 
 	reloaded, err := config.NewGroupsStore(paths)

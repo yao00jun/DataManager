@@ -59,6 +59,17 @@ export interface CatalogItemView {
 }
 
 /**
+ * EnvTerminalInfo describes the resolved tool paths and ready-to-paste shell snippets for an instance or group.
+ */
+export interface EnvTerminalInfo {
+    "label": string;
+    "workDir": string;
+    "toolDirs": string[] | null;
+    "powerShellSnippet": string;
+    "cmdSnippet": string;
+}
+
+/**
  * ExportMySQLRequest defines UI parameters for exporting a MySQL backup.
  */
 export interface ExportMySQLRequest {
@@ -162,6 +173,7 @@ export interface SaveGroupRequest {
     "id": string;
     "name": string;
     "description": string;
+    "workDir": string;
     "instanceIds": string[] | null;
     "stopConflicts": boolean;
 }
@@ -173,9 +185,11 @@ export interface ServiceGroupView {
     "id": string;
     "name": string;
     "description": string;
+    "workDir": string;
     "instanceIds": string[] | null;
     "stopConflicts": boolean;
     "createdAt": string;
+    "resolvedWorkDir": string;
     "members": GroupMemberView[] | null;
     "runningCount": number;
     "totalCount": number;

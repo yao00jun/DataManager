@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as GroupService from '../../bindings/datamanager/internal/service/groupservice'
 import type {
+  EnvTerminalInfo,
   GroupBatchResult,
   SaveGroupRequest,
   ServiceGroupView,
@@ -62,6 +63,14 @@ export const useGroupsStore = defineStore('groups', () => {
     }
   }
 
+  async function openEnvTerminal(id: string, shell = 'powershell', customWorkDir = '') {
+    await GroupService.OpenGroupEnvTerminal(id, shell, customWorkDir)
+  }
+
+  async function getEnvTerminalInfo(id: string): Promise<EnvTerminalInfo> {
+    return GroupService.GetGroupEnvTerminalInfo(id)
+  }
+
   return {
     items,
     loading,
@@ -72,5 +81,7 @@ export const useGroupsStore = defineStore('groups', () => {
     deleteGroup,
     startGroup,
     stopGroup,
+    openEnvTerminal,
+    getEnvTerminalInfo,
   }
 })
