@@ -26,7 +26,7 @@ import type { CatalogItemView } from '../../bindings/datamanager/internal/servic
 import { useAppStore } from '../stores/app'
 import { useCatalogStore } from '../stores/catalog'
 import { useSettingsStore } from '../stores/settings'
-import { engineMeta } from '../utils/engine'
+import { ENGINE_FILTER_OPTIONS, type EngineFilterKey, engineMeta } from '../utils/engine'
 import ImportLocalModal from '../components/ImportLocalModal.vue'
 import InstallPackageModal from '../components/InstallPackageModal.vue'
 
@@ -35,7 +35,7 @@ const appStore = useAppStore()
 const catalogStore = useCatalogStore()
 const settingsStore = useSettingsStore()
 
-const engineFilter = ref<'all' | 'mysql' | 'mariadb' | 'postgresql' | 'mongodb' | 'redis' | 'minio'>('all')
+const engineFilter = ref<EngineFilterKey>('all')
 const showInstallModal = ref(false)
 const showImportModal = ref(false)
 const selectedItem = ref<CatalogItemView | null>(null)
@@ -103,13 +103,13 @@ async function handleCancelTask(taskId: string) {
       <n-space align="center" justify="space-between" wrap>
         <n-space align="center" :size="12" wrap>
           <n-radio-group v-model:value="engineFilter" size="small">
-            <n-radio-button value="all">全部软件</n-radio-button>
-            <n-radio-button value="mysql">MySQL</n-radio-button>
-            <n-radio-button value="mariadb">MariaDB</n-radio-button>
-            <n-radio-button value="postgresql">PostgreSQL</n-radio-button>
-            <n-radio-button value="mongodb">MongoDB</n-radio-button>
-            <n-radio-button value="redis">Redis</n-radio-button>
-            <n-radio-button value="minio">MinIO</n-radio-button>
+            <n-radio-button
+              v-for="opt in ENGINE_FILTER_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </n-radio-button>
           </n-radio-group>
           <n-text depth="3" style="font-size: 12px">
             默认存放：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || '-' }}</n-text>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   NAlert,
   NButton,
@@ -14,6 +14,8 @@ import {
   NGrid,
   NIcon,
   NModal,
+  NRadioButton,
+  NRadioGroup,
   NSpace,
   NTag,
   NText,
@@ -45,7 +47,7 @@ import { useInstancesStore } from '../stores/instances'
 import { useLogsStore } from '../stores/logs'
 import { useMetricsStore } from '../stores/metrics'
 import { useSettingsStore } from '../stores/settings'
-import { engineMeta, supportsBackup } from '../utils/engine'
+import { ENGINE_FILTER_OPTIONS, type EngineFilterKey, engineMeta, supportsBackup } from '../utils/engine'
 import BackupDrawer from '../components/BackupDrawer.vue'
 import ConfigDrawer from '../components/ConfigDrawer.vue'
 import EditInstanceModal from '../components/EditInstanceModal.vue'
@@ -78,6 +80,16 @@ function formatCardMem(mb: number): string {
 const showImportModal = ref(false)
 const showEditModal = ref(false)
 const editingInstance = ref<InstanceView | null>(null)
+const engineFilter = ref<EngineFilterKey>('all')
+
+const filteredInstances = computed(() => {
+  if (engineFilter.value === 'all') return instancesStore.items
+  return instancesStore.items.filter((x) => x.engine === engineFilter.value)
+})
+
+const selectedEngineLabel = computed(() => {
+  return ENGINE_FILTER_OPTIONS.find((opt) => opt.value === engineFilter.value)?.label ?? engineFilter.value
+})
 const showConfigDrawer = ref(false)
 const configInstance = ref<InstanceView | null>(null)
 const showBackupDrawer = ref(false)
@@ -482,35 +494,51 @@ async function confirmRemove() {
     </n-card>
 
     <n-card size="small">
-      <n-space align="center" justify="space-between">
-        <div>
-          <div style="font-weight: 600; font-size: 14px">
-            已纳管服务实例（{{ instancesStore.items.length }}）
+      <n-space vertical :size="10">
+        <n-space align="center" justify="space-between">
+          <div>
+            <div style="font-weight: 600; font-size: 14px">
+              已纳管服务实例（{{
+                engineFilter === 'all'
+                  ? instancesStore.items.length
+                  : `${filteredInstances.length} / ${instancesStore.items.length}`
+              }}）
+            </div>
+            <n-text depth="3" style="font-size: 12px">
+              当前默认软件目录：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || appStore.appInfo?.defaultServicesDir }}</n-text>
+              <n-tag
+                v-if="settingsStore.current?.isDefaultInstallPortable"
+                size="tiny"
+                type="success"
+                :bordered="false"
+                style="margin-left: 6px"
+              >
+                相对便携路径
+              </n-tag>
+            </n-text>
           </div>
-          <n-text depth="3" style="font-size: 12px">
-            当前默认软件目录：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || appStore.appInfo?.defaultServicesDir }}</n-text>
-            <n-tag
-              v-if="settingsStore.current?.isDefaultInstallPortable"
-              size="tiny"
-              type="success"
-              :bordered="false"
-              style="margin-left: 6px"
-            >
-              相对便携路径
-            </n-tag>
-          </n-text>
-        </div>
 
-        <n-space>
-          <n-button size="small" secondary :loading="instancesStore.loading" @click="instancesStore.loadInstances">
-            <template #icon><n-icon><RefreshOutline /></n-icon></template>
-            刷新
-          </n-button>
-          <n-button size="small" type="primary" @click="showImportModal = true">
-            <template #icon><n-icon><AddOutline /></n-icon></template>
-            导入本地服务目录
-          </n-button>
+          <n-space>
+            <n-button size="small" secondary :loading="instancesStore.loading" @click="instancesStore.loadInstances">
+              <template #icon><n-icon><RefreshOutline /></n-icon></template>
+              刷新
+            </n-button>
+            <n-button size="small" type="primary" @click="showImportModal = true">
+              <template #icon><n-icon><AddOutline /></n-icon></template>
+              导入本地服务目录
+            </n-button>
+          </n-space>
         </n-space>
+
+        <n-radio-group v-model:value="engineFilter" size="small">
+          <n-radio-button
+            v-for="opt in ENGINE_FILTER_OPTIONS"
+            :key="opt.value"
+            :value="opt.value"
+          >
+            {{ opt.label }}
+          </n-radio-button>
+        </n-radio-group>
       </n-space>
     </n-card>
 
@@ -536,8 +564,23 @@ async function confirmRemove() {
       </n-empty>
     </n-card>
 
+    <n-card v-else-if="filteredInstances.length === 0 && !instancesStore.loading" size="small">
+      <n-empty :description="`「${selectedEngineLabel}」分类下暂无已纳管服务实例`">
+        <template #extra>
+          <n-space>
+            <n-button size="small" type="primary" @click="engineFilter = 'all'">
+              查看全部软件
+            </n-button>
+            <n-button size="small" secondary @click="appStore.activeNav = 'catalog'">
+              前往软件仓库下载
+            </n-button>
+          </n-space>
+        </template>
+      </n-empty>
+    </n-card>
+
     <n-grid v-else :cols="1" :y-gap="12">
-      <n-gi v-for="inst in instancesStore.items" :key="inst.id">
+      <n-gi v-for="inst in filteredInstances" :key="inst.id">
         <n-card
           size="small"
           :style="inst.status === 'running' ? 'border-left: 3px solid #22c55e' : ''"

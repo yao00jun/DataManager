@@ -1,5 +1,24 @@
 export type EngineTagType = 'default' | 'info' | 'success' | 'warning' | 'error' | 'primary'
 
+export type EngineFilterKey =
+  | 'all'
+  | 'mysql'
+  | 'mariadb'
+  | 'postgresql'
+  | 'mongodb'
+  | 'redis'
+  | 'minio'
+
+export const ENGINE_FILTER_OPTIONS: ReadonlyArray<{ value: EngineFilterKey; label: string }> = [
+  { value: 'all', label: '全部软件' },
+  { value: 'mysql', label: 'MySQL' },
+  { value: 'mariadb', label: 'MariaDB' },
+  { value: 'postgresql', label: 'PostgreSQL' },
+  { value: 'mongodb', label: 'MongoDB' },
+  { value: 'redis', label: 'Redis' },
+  { value: 'minio', label: 'MinIO' },
+]
+
 export function engineMeta(engine: string): { label: string; tagType: EngineTagType } {
   switch (engine) {
     case 'mysql':

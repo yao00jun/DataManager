@@ -2,6 +2,13 @@
 
 所有关于 **DataManager** 绿色便携版的重要功能新增与问题修复均记录在此文件中。
 
+## [v0.5.1] - 2026-12-06
+
+### 体验优化（Improved）
+- **服务管理页面增加引擎类型筛选**：
+  - 在「服务管理」页的 **已纳管服务实例** 头部卡片下方新增与「软件仓库」一致的引擎类型筛选条（`全部软件` / `MySQL` / `MariaDB` / `PostgreSQL` / `MongoDB` / `Redis` / `MinIO`）；
+  - 抽取公共 `ENGINE_FILTER_OPTIONS` 与 `EngineFilterKey` 至 `frontend/src/utils/engine.ts` 统一维护，筛选时标题同步显示 `匹配数 / 总数`，空分类下支持一键切回全部软件或前往软件仓库下载。
+
 ## [v0.5.0] - 2026-12-06
 
 ### 新增功能（Added）
