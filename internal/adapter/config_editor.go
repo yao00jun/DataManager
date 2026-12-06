@@ -34,6 +34,9 @@ type FormConfig struct {
 	ConsolePort  int    `json:"consolePort"`
 	RootUser     string `json:"rootUser"`
 	RootPassword string `json:"rootPassword"`
+
+	// Tomcat fields
+	ShutdownPort int `json:"shutdownPort"`
 }
 
 // ReadFormConfig ensures a config file exists and reads key parameters into FormConfig.
@@ -176,6 +179,48 @@ func ReadFormConfig(inst ResolvedInstance) (FormConfig, error) {
 			case "maxmemory":
 				form.MaxMemory = val
 			}
+		}
+		return form, nil
+
+	case "nginx":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return FormConfig{}, fmt.Errorf("读取 nginx.conf 失败: %w", err)
+		}
+		if p, b := ParseNginxConfHints(string(raw)); p > 0 {
+			form.Port = p
+			if b != "" {
+				form.BindAddress = b
+			}
+		}
+		return form, nil
+
+	case "apache":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return FormConfig{}, fmt.Errorf("读取 httpd.conf 失败: %w", err)
+		}
+		if p, b := ParseApacheConfHints(string(raw)); p > 0 {
+			form.Port = p
+			if b != "" {
+				form.BindAddress = b
+			}
+		}
+		return form, nil
+
+	case "tomcat":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return FormConfig{}, fmt.Errorf("读取 server.xml 失败: %w", err)
+		}
+		hp, sp := ParseTomcatServerXMLPorts(string(raw))
+		if hp > 0 {
+			form.Port = hp
+		}
+		if sp > 0 {
+			form.ShutdownPort = sp
+		} else {
+			form.ShutdownPort = 8005
 		}
 		return form, nil
 
@@ -356,6 +401,37 @@ func WriteFormConfig(inst ResolvedInstance, form FormConfig) error {
 		}
 		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(content), 0o644)
 
+	case "nginx":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return fmt.Errorf("读取 nginx.conf 失败: %w", err)
+		}
+		updated := UpdateNginxMainServerConf(string(raw), bindAddr, form.Port, inst.ResolvedDataPath)
+		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(updated), 0o644)
+
+	case "apache":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return fmt.Errorf("读取 httpd.conf 失败: %w", err)
+		}
+		updated := UpdateApacheHttpdConf(string(raw), inst.ResolvedInstallPath, inst.ResolvedDataPath, bindAddr, form.Port)
+		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(updated), 0o644)
+
+	case "tomcat":
+		raw, err := os.ReadFile(inst.ResolvedConfigPath)
+		if err != nil {
+			return fmt.Errorf("读取 server.xml 失败: %w", err)
+		}
+		shut := form.ShutdownPort
+		if shut <= 0 || shut > 65535 || shut == form.Port {
+			shut = 8005
+			if shut == form.Port {
+				shut = form.Port + 1000
+			}
+		}
+		updated := UpdateTomcatServerXML(string(raw), form.Port, shut, bindAddr)
+		return config.WriteFileAtomic(inst.ResolvedConfigPath, []byte(updated), 0o644)
+
 	default:
 		return fmt.Errorf("不支持的引擎: %s", inst.Engine)
 	}
@@ -488,6 +564,24 @@ func SaveRawConfig(inst ResolvedInstance, rawContent string) (port int, bindAddr
 			} else if key == "bind" {
 				bindAddr = fields[1]
 			}
+		}
+
+	case "nginx":
+		port, bindAddr = ParseNginxConfHints(rawContent)
+		if port <= 0 {
+			port = inst.Port
+		}
+
+	case "apache":
+		port, bindAddr = ParseApacheConfHints(rawContent)
+		if port <= 0 {
+			port = inst.Port
+		}
+
+	case "tomcat":
+		port, _ = ParseTomcatServerXMLPorts(rawContent)
+		if port <= 0 {
+			port = inst.Port
 		}
 	default:
 		return 0, "", fmt.Errorf("不支持的引擎: %s", inst.Engine)

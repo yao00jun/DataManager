@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"datamanager/internal/adapter"
@@ -19,14 +20,23 @@ func AttachPolicyStore(s *BackupService, ps *config.BackupPoliciesStore) {
 	}
 }
 
-// BackupDataZip exports the DataPath of a MongoDB or MinIO instance as a .zip archive.
+func isZipArchiveEngine(engine string) bool {
+	switch strings.ToLower(strings.TrimSpace(engine)) {
+	case "mongodb", "minio", "nginx", "apache", "tomcat":
+		return true
+	default:
+		return false
+	}
+}
+
+// BackupDataZip exports the DataPath of a MongoDB, MinIO, or Web server instance as a .zip archive.
 func (s *BackupService) BackupDataZip(instanceID string, outputDir string) (BackupRecord, error) {
 	inst, ok := s.instStore.GetByID(instanceID)
 	if !ok {
 		return BackupRecord{}, fmt.Errorf("未找到指定实例: %s", instanceID)
 	}
-	if inst.Engine != "mongodb" && inst.Engine != "minio" {
-		return BackupRecord{}, fmt.Errorf("数据目录归档备份仅支持 MongoDB / MinIO 实例")
+	if !isZipArchiveEngine(inst.Engine) {
+		return BackupRecord{}, fmt.Errorf("目录归档备份仅支持 MongoDB / MinIO / Web 服务器实例")
 	}
 	if inst.Engine == "mongodb" && s.procMgr != nil && s.procMgr.Snapshot(instanceID).Status == process.StatusRunning {
 		return BackupRecord{}, fmt.Errorf("MongoDB 正在运行中，请先停止实例再执行冷数据归档（避免 WiredTiger 文件锁冲突）")
@@ -62,8 +72,8 @@ func (s *BackupService) RestoreDataZip(instanceID string, filePath string) error
 	if !ok {
 		return fmt.Errorf("未找到指定实例: %s", instanceID)
 	}
-	if inst.Engine != "mongodb" && inst.Engine != "minio" {
-		return fmt.Errorf("数据目录归档还原仅支持 MongoDB / MinIO 实例")
+	if !isZipArchiveEngine(inst.Engine) {
+		return fmt.Errorf("目录归档还原仅支持 MongoDB / MinIO / Web 服务器实例")
 	}
 	if s.procMgr != nil && s.procMgr.Snapshot(instanceID).Status != process.StatusStopped {
 		return fmt.Errorf("还原数据目录前请先停止「%s」", inst.Name)
@@ -119,7 +129,7 @@ func (s *BackupService) RunBackupNow(instanceID string, outputDir string) (Backu
 		})
 	case "redis":
 		rec, err = s.BackupRedis(instanceID, outputDir)
-	case "mongodb", "minio":
+	case "mongodb", "minio", "nginx", "apache", "tomcat":
 		rec, err = s.BackupDataZip(instanceID, outputDir)
 	default:
 		err = fmt.Errorf("暂不支持引擎 %s 自动备份", inst.Engine)

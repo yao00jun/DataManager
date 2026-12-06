@@ -58,6 +58,12 @@ function barColor(engine: string): string {
       return '#f87171'
     case 'minio':
       return '#f59e0b'
+    case 'nginx':
+      return '#10b981'
+    case 'apache':
+      return '#fb923c'
+    case 'tomcat':
+      return '#f43f5e'
     default:
       return '#94a3b8'
   }

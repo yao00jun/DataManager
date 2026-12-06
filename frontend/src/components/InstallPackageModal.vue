@@ -20,7 +20,7 @@ import type { PathValidation } from '../../bindings/datamanager/internal/config/
 import type { CatalogItemView } from '../../bindings/datamanager/internal/service/models'
 import { useAppStore } from '../stores/app'
 import { useCatalogStore } from '../stores/catalog'
-import { engineMeta } from '../utils/engine'
+import { engineMeta, isWebEngine } from '../utils/engine'
 import { useSettingsStore } from '../stores/settings'
 
 const props = defineProps<{
@@ -213,10 +213,14 @@ async function handleSubmit() {
           </div>
         </n-form-item>
 
-        <n-form-item label="数据目录分离">
+        <n-form-item :label="item && isWebEngine(item.engine) ? '站点目录分离' : '数据目录分离'">
           <div style="width: 100%">
             <n-checkbox v-model:checked="separateDataDir">
-              将数据库/缓存数据目录 (DataDir) 单独存放在另一路径
+              {{
+                item && isWebEngine(item.engine)
+                  ? '将网站/应用根目录单独存放在另一路径'
+                  : '将数据库/缓存数据目录 (DataDir) 单独存放在另一路径'
+              }}
             </n-checkbox>
             <div v-if="separateDataDir" style="display: flex; gap: 8px; width: 100%; margin-top: 8px">
               <n-input v-model:value="form.customDataDir" placeholder="例如 E:\DBData\mysql8" />

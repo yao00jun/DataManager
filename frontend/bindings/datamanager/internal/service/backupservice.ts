@@ -22,7 +22,7 @@ import * as config$0 from "../config/models.js";
 import * as $models from "./models.js";
 
 /**
- * BackupDataZip exports the DataPath of a MongoDB or MinIO instance as a .zip archive.
+ * BackupDataZip exports the DataPath of a MongoDB, MinIO, or Web server instance as a .zip archive.
  */
 export function BackupDataZip(instanceID: string, outputDir: string): $CancellablePromise<$models.BackupRecord> {
     return $Call.ByID(2798912592, instanceID, outputDir);

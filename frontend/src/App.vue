@@ -183,7 +183,7 @@ onUnmounted(() => {
                   <n-tag size="tiny" type="success" :bordered="false">绿色版</n-tag>
                 </n-space>
                 <n-text depth="3" style="font-size: 11px; display: block; margin-top: 2px">
-                  6 引擎便携服务管家
+                  9 引擎便携服务管家
                 </n-text>
               </div>
             </n-space>
@@ -220,7 +220,7 @@ onUnmounted(() => {
                 {{ navTitles[appStore.activeNav] }}
               </span>
               <n-tag size="small" :bordered="false" type="info">
-                v{{ appStore.appInfo?.version || '1.0.0' }}
+                v{{ appStore.appInfo?.version || '1.1.0' }}
               </n-tag>
             </n-space>
 

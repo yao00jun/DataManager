@@ -27,7 +27,7 @@ import type { FormConfig } from '../../bindings/datamanager/internal/adapter/mod
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import { useAppStore } from '../stores/app'
 import { useInstancesStore } from '../stores/instances'
-import { engineMeta } from '../utils/engine'
+import { engineMeta, isWebEngine } from '../utils/engine'
 import CodeEditor from './CodeEditor.vue'
 
 const props = defineProps<{
@@ -66,6 +66,7 @@ const form = reactive<FormConfig>({
   consolePort: 9001,
   rootUser: 'minioadmin',
   rootPassword: 'minioadmin',
+  shutdownPort: 8005,
 })
 
 const pgBufferOptions = [
@@ -215,7 +216,7 @@ async function handleCopyConn() {
                 <n-descriptions-item label="安装目录">
                   <n-text code>{{ instance.resolvedInstallPath }}</n-text>
                 </n-descriptions-item>
-                <n-descriptions-item label="数据目录">
+                <n-descriptions-item :label="isWebEngine(instance.engine) ? '站点目录' : '数据目录'">
                   <n-text code>{{ instance.resolvedDataPath }}</n-text>
                 </n-descriptions-item>
                 <n-descriptions-item label="配置文件">
@@ -309,6 +310,27 @@ async function handleCopyConn() {
                       style="max-width: 260px"
                     />
                   </n-form-item>
+                </template>
+
+                <template v-else-if="form.engine === 'tomcat'">
+                  <n-form-item label="Shutdown 端口">
+                    <n-input-number v-model:value="form.shutdownPort" :min="1" :max="65535" style="width: 180px" />
+                  </n-form-item>
+                  <n-alert type="info" style="margin-bottom: 12px">
+                    Tomcat 启动时会自动将本机 JDK（可在「设置中心」探测/指定）注入临时 JAVA_HOME；更多 Connector、虚拟主机与 UTF-8 参数可切换到「原始配置文件（源码）」编辑 <n-text code>conf/server.xml</n-text>。
+                  </n-alert>
+                </template>
+
+                <template v-else-if="form.engine === 'nginx'">
+                  <n-alert type="info" style="margin-bottom: 12px">
+                    Nginx 的反向代理（proxy_pass）、rewrite 与静态站点 location 规则，请切换到右侧「原始配置文件（源码）」直接编辑 <n-text code>conf/nginx.conf</n-text>。
+                  </n-alert>
+                </template>
+
+                <template v-else-if="form.engine === 'apache'">
+                  <n-alert type="info" style="margin-bottom: 12px">
+                    Apache HTTP Server 启动前会自动校验并同步 <n-text code>SRVROOT</n-text> 与站点目录；模块启用与 VirtualHost 配置可切换到右侧「原始配置文件（源码）」编辑 <n-text code>conf/httpd.conf</n-text>。
+                  </n-alert>
                 </template>
 
                 <template v-else-if="form.engine === 'redis'">

@@ -310,3 +310,31 @@
 - **集成轻量 CLI 模式（`datamanager.exe cli ...`）**：支持脚本与终端直接调用 `status`、`start`、`stop`、`restart`、`up <服务组>`、`down <服务组>`、`backup` 与 `env`，便于与 VS Code Task / 项目启动脚本联动。
 - **打开即拉起常用服务组**：支持为常用实例或服务组开启“主程序启动后自动拉起”。
 - **软件仓库源站测速与自定义**：支持仓库卡片检测备用源站延迟状态并展示推荐线路。
+
+---
+
+## 13. v1.1.0（M16）Web 服务器扩展（Nginx / Apache / Tomcat）与细节优化
+
+### 13.1 新增 Web 引擎与核心能力
+- **Nginx（`nginx`，默认端口 `8080` / 可调 `80`）**：
+  - 软件仓库内置官方 Windows 稳定版 `1.28.3` 与 `1.26.3` 绿色压缩包；支持本地 Nginx 目录自动识别；
+  - 每次启动前自动确保 `logs/`、`temp/` 目录存在，并将 `nginx.conf` 中的 `listen` 与 `root` 路径规范化为 Windows Nginx 强制要求的 **正斜杠 `/` 格式**，彻底规避反斜杠配置报错；
+  - 停止时优先发送 `nginx.exe -p <目录> -s quit`（再兜底 `stop` + Job Object 清场），同时在 Win32 资源监控中自动合并 master 与 worker 进程占用。
+- **Apache HTTP Server（`apache`，默认端口 `8080` / 可调 `80`）**：
+  - 软件仓库内置 **Apache Lounge** 官方推荐 Win64 绿色压缩包 `2.4.71`（下载请求适配标准请求头）；
+  - 解压器新增 **子目录提级兼容**：自动识别压缩包内 `Apache24/bin/httpd.exe` 并平铺落盘，消除根目录附带 `ReadMe.txt` 导致的套娃目录；
+  - 启动前自动改写 `conf/httpd.conf` 中的 `Define SRVROOT`（正斜杠实际安装目录）、`Listen` 与站点 `DocumentRoot`（映射为 `DataDir` / `htdocs`），确保跨盘符移动依然正常启动；复用环境自检覆盖 VC++ x64 运行库提醒。
+- **Apache Tomcat（`tomcat`，默认 HTTP 端口 `8080` + Shutdown 端口 `8005`）**：
+  - 软件仓库内置官方 Windows x64 绿色包 `10.1.62`（Jakarta EE，Java 11+）与 `9.0.124`（Java 8+，附 `dlcdn` 与 `archive` 双源）；
+  - **本机 JDK 自动探测与零污染注入**：设置中心新增 **Java / JDK 运行环境（Tomcat 依赖）** 扫描与自定义目录选择（优先使用绑定路径，否则自动扫描 `JAVA_HOME`、`Eclipse Adoptium`、`Program Files\Java`、`Scoop` 等目录），启动 Tomcat 时临时注入子进程 `JAVA_HOME`、`CATALINA_HOME`、`CATALINA_BASE`，绝不改写系统环境变量；
+  - **真实前台托管与双端口防冲突**：通过 `catalina.bat run` 前台运行捕获完整控制台日志、PID 与资源占用（避免 `startup.bat` 弹出独立窗并立即退出导致监控失真）；停止时支持向 Shutdown 端口发送 `SHUTDOWN` 指令与 `catalina.bat stop` 优雅停机；解析并重写 `conf/server.xml` 中的 HTTP 与 Shutdown 端口，支持同机克隆多开。
+
+### 13.2 重要界面与交互细节适配
+- **分类 + 引擎两级筛选（防按钮栏拥挤）**：将「服务管理」和「软件仓库」顶部共 10 个引擎整理为 **分类切换（`全部` / `数据库与存储` / `Web 服务器`）+ 引擎筛选条**，切换分类自动收窄对应引擎列表，界面保持清爽整洁。
+- **Web 服务器专属卡片与模态框交互**：
+  - 卡片顶部用 **「打开访问 (`http://127.0.0.1:<端口>`)」** 替代数据库 `CLI` 按钮，隐藏「外部数据库工具」与「SQL 建库/改密」，保留 `连接地址与 .env`（`NGINX_URL` / `APACHE_URL` / `TOMCAT_URL`）、`站点目录(.zip)备份与还原`、`快速克隆与快照`、`环境终端` 及 `项目服务组` 混合编排（如 `Nginx + MySQL + Redis` 一键全启）。
+
+### 13.3 M16 验收标准
+- [ ] **解压、识别与配置单测**：Apache Lounge `Apache24/` 解压提级单测、`httpd.conf` `SRVROOT` 改写、`nginx.conf` 正斜杠改写、`Tomcat server.xml` 双端口改写与 JDK 探测单测全部通过。
+- [ ] **前端两级筛选与专属卡片**：10 引擎分类筛选自然不挤压；Web 实例展示「打开访问」、站点目录 `.zip` 备份与克隆，Tomcat 设置页 JDK 选择持久化通过。
+- [ ] **全量测试、编译与真机验收**：`go test -count=1 ./...`、`vue-tsc && vite build` 与 `wails3 build` 零报错通过；驾驶员真机完成至少一组 Web 服务器下载/导入、配置/端口修改、浏览器访问与安全停机验收。

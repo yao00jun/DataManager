@@ -123,6 +123,7 @@ func ensureTargetReady(targetDir string) error {
 
 func detectCommonTopDir(files []*zip.File) string {
 	var top string
+	allSingleTop := true
 	for _, f := range files {
 		clean := strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/")
 		if clean == "" {
@@ -130,16 +131,32 @@ func detectCommonTopDir(files []*zip.File) string {
 		}
 		parts := strings.Split(clean, "/")
 		if len(parts) == 1 && !f.FileInfo().IsDir() {
-			// A top-level file sits directly at archive root -> do not strip.
-			return ""
+			allSingleTop = false
+			break
 		}
 		if top == "" {
 			top = parts[0]
 		} else if top != parts[0] {
-			return ""
+			allSingleTop = false
+			break
 		}
 	}
-	return top
+	if allSingleTop && top != "" {
+		return top
+	}
+
+	// Apache Lounge zip packages place ReadMe/marker files at root alongside `Apache24/bin/httpd.exe`.
+	// Detect a known nested server root folder so binaries flatten cleanly to targetDir/bin/httpd.exe.
+	for _, f := range files {
+		clean := strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/")
+		parts := strings.Split(clean, "/")
+		if len(parts) == 3 &&
+			strings.EqualFold(parts[1], "bin") &&
+			strings.EqualFold(parts[2], "httpd.exe") {
+			return parts[0]
+		}
+	}
+	return ""
 }
 
 func copyZipEntry(f *zip.File, destPath string) error {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   NAlert,
   NButton,
@@ -26,7 +26,15 @@ import type { CatalogItemView } from '../../bindings/datamanager/internal/servic
 import { useAppStore } from '../stores/app'
 import { useCatalogStore } from '../stores/catalog'
 import { useSettingsStore } from '../stores/settings'
-import { ENGINE_FILTER_OPTIONS, type EngineFilterKey, engineMeta } from '../utils/engine'
+import {
+  ENGINE_CATEGORY_OPTIONS,
+  type EngineCategoryKey,
+  type EngineFilterKey,
+  engineMeta,
+  getEngineOptionsForCategory,
+  isDatabaseEngine,
+  isWebEngine,
+} from '../utils/engine'
 import ImportLocalModal from '../components/ImportLocalModal.vue'
 import InstallPackageModal from '../components/InstallPackageModal.vue'
 
@@ -35,14 +43,28 @@ const appStore = useAppStore()
 const catalogStore = useCatalogStore()
 const settingsStore = useSettingsStore()
 
+const categoryFilter = ref<EngineCategoryKey>('all')
 const engineFilter = ref<EngineFilterKey>('all')
 const showInstallModal = ref(false)
 const showImportModal = ref(false)
 const selectedItem = ref<CatalogItemView | null>(null)
 
+const visibleEngineOptions = computed(() => getEngineOptionsForCategory(categoryFilter.value))
+
+watch(categoryFilter, () => {
+  const validValues = new Set(visibleEngineOptions.value.map((x) => x.value))
+  if (!validValues.has(engineFilter.value)) {
+    engineFilter.value = 'all'
+  }
+})
+
 const filteredItems = computed(() => {
-  if (engineFilter.value === 'all') return catalogStore.items
-  return catalogStore.items.filter((x) => x.engine === engineFilter.value)
+  return catalogStore.items.filter((x) => {
+    if (categoryFilter.value === 'web' && !isWebEngine(x.engine)) return false
+    if (categoryFilter.value === 'database' && !isDatabaseEngine(x.engine)) return false
+    if (engineFilter.value !== 'all' && x.engine !== engineFilter.value) return false
+    return true
+  })
 })
 
 function formatBytes(bytes: number): string {
@@ -111,20 +133,32 @@ async function handleCancelTask(taskId: string) {
   <n-space vertical :size="16">
     <n-card size="small">
       <n-space align="center" justify="space-between" wrap>
-        <n-space align="center" :size="12" wrap>
+        <n-space vertical :size="8">
+          <n-space align="center" :size="10" wrap>
+            <n-radio-group v-model:value="categoryFilter" size="small">
+              <n-radio-button
+                v-for="cat in ENGINE_CATEGORY_OPTIONS"
+                :key="cat.value"
+                :value="cat.value"
+              >
+                {{ cat.label }}
+              </n-radio-button>
+            </n-radio-group>
+            <n-text depth="3" style="font-size: 12px">
+              默认存放：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || '-' }}</n-text>
+              （每次安装均可改到其他盘符）
+            </n-text>
+          </n-space>
+
           <n-radio-group v-model:value="engineFilter" size="small">
             <n-radio-button
-              v-for="opt in ENGINE_FILTER_OPTIONS"
+              v-for="opt in visibleEngineOptions"
               :key="opt.value"
               :value="opt.value"
             >
               {{ opt.label }}
             </n-radio-button>
           </n-radio-group>
-          <n-text depth="3" style="font-size: 12px">
-            默认存放：<n-text code>{{ settingsStore.current?.resolvedDefaultInstallDir || '-' }}</n-text>
-            （每次安装均可改到其他盘符）
-          </n-text>
         </n-space>
 
         <n-space :size="8">

@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v1.0.0`（`P0`、`M0`–`M15` 全部里程碑与真机实测均已验收通过！）**  
-> **最后更新**：2026-12-06 23:14
+> **当前阶段**：**`v1.1.0`（`M16` Web 服务器扩展：Nginx / Apache / Tomcat）已完成全量验收并封版归档！**  
+> **最后更新**：2026-12-07 00:37
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v1.0.0`（含 M11–M15 五大演进功能）已完成全量测试、编译打包与真机验收。**
-- **当前下一步**：已完成 `v1.0.0` 本地 Git 标签与绿色便携/源码归档导出；可随时继续按新想法持续迭代。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 8 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`14.50 MB`）。
+- **当前状态**：`M16（v1.1.0）` 全量任务与真机验收均已通过，版本已升级至 `1.1.0` 并打上 `v1.1.0` Git 归档标签。
+- **当前下一步**：可在当前 `v1.1.0` 稳定基线上按需开启下一阶段特性演进。
+- **已核查最终测试基线**：`vue-tsc` + `vite build` 通过、`go test -count=1 ./...` 全部 8 个 Go 包通过、`wails3 build` 产出 `v1.1.0` 版 [datamanager.exe](file:///E:/WorkSpace/DataManager/bin/datamanager.exe)。
 
 ---
 
@@ -42,6 +42,7 @@
 | **M13** | 实例快速克隆与数据基线快照 | 一键克隆配置/数据端口顺延、DataDir 基线打点与一键回滚 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M14** | `Ctrl+K` 命令面板与外部直连 | 键盘命令中心、常见桌面数据库客户端探测与直连打开 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M15** | 轻量 CLI、自拉起与源测速 | `cli` 命令行控制、启动自动拉起服务组、软件仓库镜像延迟测速 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M16** | Web 服务器扩展与细节优化 | Nginx / Apache / Tomcat 适配器、JDK 探测、Apache24 解压提级及分类筛选 | ✅ 已完成 | 100% | 全量 8 个 Go 包单测、`vue-tsc`、`wails3 build` 与驾驶员真机验收全部通过 |
 
 ---
 
@@ -206,3 +207,13 @@
 - [x] **M15.1 轻量 CLI 子命令模式**：已实现 `internal/cli` 与本地认证控制桥，支持 `datamanager.exe cli <status|start|stop|up|down|env|backup>`
 - [x] **M15.2 启动软件自动拉起服务组**：已实现 `ServiceGroup.AutoStart` 与启动自拉起编排及弹窗开关
 - [x] **M15.3 仓库镜像测速与真机验收**：已实现 `ProbeCatalogMirrors` 并发测速与延迟标签；全量 8 包单测与 `wails3 build` 通过，驾驶员已真机验收通过
+
+---
+
+## 12. v1.1.0 迭代阶段：M16 Web 服务器扩展（Nginx / Apache / Tomcat）
+
+- [x] **M16.1 下载与解压兼容性升级 (`internal/downloader/`)**：已实现标准浏览器 User-Agent / Referer 请求头与 `Apache24` 等内嵌子目录自动提级解压逻辑及单测
+- [x] **M16.2 本机 JDK 探测与设置持久化 (`internal/winutil/jdk.go`, `config/settings.go`)**：已实现 Windows JDK 自动扫描及 `Settings.JavaHome` 持久化配置
+- [x] **M16.3 Nginx / Apache / Tomcat 三引擎适配器 (`internal/adapter/`)**：已实现目录识别、配置读取/改写（正斜杠 / `SRVROOT` / `server.xml` 双端口）、优雅停机、Web 地址生成及单测
+- [x] **M16.4 服务层、仓库清单与 CLI/备份协同 (`catalog.default.json`, `service/`)**：已录入 5 个已验证官方绿色包源；补齐 `.zip` 站点目录备份与 Tomcat 克隆双端口避让逻辑
+- [x] **M16.5 两级分类筛选与前端交互升级 (`frontend/src/`)**：已升级「全部类别 / 数据库与存储 / Web 服务器」两级筛选、卡片「打开访问」与「站点目录」、设置页 JDK 绑定，全量测试、`wails3 build` 与驾驶员真机验收均已通过，已封版归档 `v1.1.0`

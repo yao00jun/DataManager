@@ -155,11 +155,56 @@ async function handleClearClientExe(clientId: string, clientName: string) {
   }
 }
 
+async function handleRefreshJDKs() {
+  try {
+    const list = await appStore.detectJavaJDKs(settingsStore.current?.javaHome || '')
+    message.success(`JDK 扫描完成，共发现 ${list.length} 个可用环境`)
+  } catch (err) {
+    message.error(`JDK 扫描失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handlePickJavaHome() {
+  try {
+    const selected = await appStore.pickDirectory(
+      '选择 JDK 安装根目录（目录内应包含 bin\\java.exe）',
+      settingsStore.current?.javaHome || ''
+    )
+    if (!selected) return
+    await settingsStore.patchSettings({ javaHome: selected })
+    await appStore.detectJavaJDKs(selected)
+    message.success('已保存自定义 JDK 路径（仅供软件内 Tomcat 运行使用）')
+  } catch (err) {
+    message.error(`设置 JDK 失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleUseDetectedJDK(home: string) {
+  try {
+    await settingsStore.patchSettings({ javaHome: home })
+    await appStore.detectJavaJDKs(home)
+    message.success(`已绑定默认 JDK：${home}`)
+  } catch (err) {
+    message.error(`绑定失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleClearJavaHome() {
+  try {
+    await settingsStore.patchSettings({ javaHome: '' })
+    await appStore.detectJavaJDKs('')
+    message.info('已切回自动探测本机 JDK')
+  } catch (err) {
+    message.error(`清除失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 onMounted(() => {
   if (!appStore.envCheck) {
     void appStore.checkEnvironment()
   }
   void instancesStore.loadExternalClients()
+  void appStore.detectJavaJDKs(settingsStore.current?.javaHome || '')
 })
 </script>
 
@@ -354,6 +399,86 @@ onMounted(() => {
           </n-space>
         </n-descriptions-item>
       </n-descriptions>
+    </n-card>
+
+    <n-card title="Java / JDK 运行环境（Tomcat 所需）" size="small">
+      <template #header-extra>
+        <n-space :size="6">
+          <n-button size="tiny" secondary :loading="appStore.detectingJDKs" @click="handleRefreshJDKs">
+            重新探测 JDK
+          </n-button>
+          <n-button size="tiny" secondary @click="handlePickJavaHome">
+            手动指定目录
+          </n-button>
+          <n-button
+            v-if="settingsStore.current?.javaHome"
+            size="tiny"
+            tertiary
+            type="warning"
+            @click="handleClearJavaHome"
+          >
+            改回自动探测
+          </n-button>
+        </n-space>
+      </template>
+
+      <n-space vertical :size="8">
+        <n-space align="center" :size="8" wrap>
+          <n-tag size="small" :bordered="false" :type="settingsStore.current?.javaHome ? 'info' : 'default'">
+            {{ settingsStore.current?.javaHome ? '当前已指定 JDK' : '当前模式：自动探测本机 JDK' }}
+          </n-tag>
+          <n-text v-if="settingsStore.current?.javaHome" code style="font-size: 12px">
+            {{ settingsStore.current.javaHome }}
+          </n-text>
+          <n-text v-else depth="3" style="font-size: 12px">
+            启动 Tomcat 时自动注入临时 JAVA_HOME，不修改 Windows 系统环境变量。
+          </n-text>
+        </n-space>
+
+        <n-alert v-if="appStore.detectedJDKs.length === 0" type="warning">
+          未在本机常见目录检测到 JDK（Java 8~21）。如果您需要使用 Apache Tomcat，请先在本机安装 JDK 或点击右上角「手动指定目录」（目录内需包含 <n-text code>bin\java.exe</n-text>）。
+        </n-alert>
+
+        <div
+          v-for="jdk in appStore.detectedJDKs"
+          :key="jdk.home"
+          class="dm-surface-tile"
+          style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px"
+        >
+          <div style="min-width: 0; flex: 1">
+            <n-space align="center" :size="6">
+              <span style="font-weight: 600; font-size: 13px">JDK {{ jdk.version || '未知版本' }}</span>
+              <n-tag
+                size="tiny"
+                :bordered="false"
+                :type="jdk.source === 'configured' || settingsStore.current?.javaHome === jdk.home ? 'success' : 'default'"
+              >
+                {{
+                  jdk.source === 'configured' || settingsStore.current?.javaHome === jdk.home
+                    ? '当前启用'
+                    : jdk.source === 'env'
+                      ? 'JAVA_HOME'
+                      : jdk.source === 'path'
+                        ? 'PATH'
+                        : '扫描发现'
+                }}
+              </n-tag>
+            </n-space>
+            <div style="font-size: 11px; margin-top: 2px; word-break: break-all">
+              <n-text code>{{ jdk.home }}</n-text>
+            </div>
+          </div>
+
+          <n-button
+            v-if="settingsStore.current?.javaHome !== jdk.home"
+            size="tiny"
+            secondary
+            @click="handleUseDetectedJDK(jdk.home)"
+          >
+            设为 Tomcat 默认
+          </n-button>
+        </div>
+      </n-space>
     </n-card>
 
     <n-card title="外部桌面客户端直连（DBeaver / Navicat / HeidiSQL / RedisInsight 等）" size="small">

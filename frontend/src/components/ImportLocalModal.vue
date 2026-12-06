@@ -19,6 +19,7 @@ import type { DetectedInstall } from '../../bindings/datamanager/internal/adapte
 import { useAppStore } from '../stores/app'
 import { useInstancesStore } from '../stores/instances'
 import { useSettingsStore } from '../stores/settings'
+import { engineMeta, isWebEngine } from '../utils/engine'
 
 const props = defineProps<{
   show: boolean
@@ -170,6 +171,9 @@ async function handleConfirmImport() {
             <n-radio-button value="mongodb">MongoDB</n-radio-button>
             <n-radio-button value="redis">Redis</n-radio-button>
             <n-radio-button value="minio">MinIO</n-radio-button>
+            <n-radio-button value="nginx">Nginx</n-radio-button>
+            <n-radio-button value="apache">Apache</n-radio-button>
+            <n-radio-button value="tomcat">Tomcat</n-radio-button>
           </n-radio-group>
         </n-form-item>
 
@@ -194,8 +198,8 @@ async function handleConfirmImport() {
           <n-alert type="success" style="margin-bottom: 12px">
             <n-space align="center" :size="8">
               <span>识别成功：</span>
-              <n-tag size="small" :type="detected.engine === 'mysql' ? 'info' : 'error'">
-                {{ detected.engine.toUpperCase() }}
+              <n-tag size="small" :type="engineMeta(detected.engine).tagType">
+                {{ engineMeta(detected.engine).label }}
               </n-tag>
               <span>版本 {{ detected.version }}</span>
               <n-tag v-if="detected.engine === 'mysql'" size="small" :type="detected.initialized ? 'success' : 'warning'">
@@ -231,7 +235,7 @@ async function handleConfirmImport() {
             </n-radio-group>
           </n-form-item>
 
-          <n-form-item label="数据目录">
+          <n-form-item :label="isWebEngine(detected.engine) ? '站点目录' : '数据目录'">
             <div style="display: flex; width: 100%; gap: 8px">
               <n-input
                 v-model:value="form.customDataPath"

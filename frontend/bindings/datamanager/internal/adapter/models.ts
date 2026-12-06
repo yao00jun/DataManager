@@ -67,6 +67,11 @@ export interface FormConfig {
     "consolePort": number;
     "rootUser": string;
     "rootPassword": string;
+
+    /**
+     * Tomcat fields
+     */
+    "shutdownPort": number;
 }
 
 /**

@@ -31,3 +31,17 @@ export interface ExternalClientInfo {
     "available": boolean;
     "supportsConnArg": boolean;
 }
+
+/**
+ * JDKInfo describes a detected or user-configured Java Development Kit / JRE installation.
+ */
+export interface JDKInfo {
+    "home": string;
+    "javaExe": string;
+    "version": string;
+
+    /**
+     * "configured" | "env" | "path" | "scanned"
+     */
+    "source": string;
+}

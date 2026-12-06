@@ -26,6 +26,13 @@ export function CheckEnvironment(): $CancellablePromise<winutil$0.EnvCheckResult
 }
 
 /**
+ * DetectJavaJDKs scans local Windows JDK/JRE installations merged with Settings.JavaHome.
+ */
+export function DetectJavaJDKs(configuredJavaHome: string): $CancellablePromise<winutil$0.JDKInfo[] | null> {
+    return $Call.ByID(1745369377, configuredJavaHome);
+}
+
+/**
  * GetAppInfo returns portable paths and runtime environment metadata.
  */
 export function GetAppInfo(): $CancellablePromise<$models.AppInfo> {

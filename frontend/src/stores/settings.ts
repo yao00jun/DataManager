@@ -51,6 +51,7 @@ export const useSettingsStore = defineStore('settings', () => {
       themeDensity: patch.themeDensity ?? cur.themeDensity,
       externalClients:
         patch.externalClients !== undefined ? patch.externalClients : cur.externalClients,
+      javaHome: patch.javaHome !== undefined ? patch.javaHome : cur.javaHome,
       proxy: patch.proxy ?? cur.proxy,
       catalogSourceUrl: patch.catalogSourceUrl ?? cur.catalogSourceUrl,
       autoCheckPortBeforeStart:

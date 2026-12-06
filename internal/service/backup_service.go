@@ -281,7 +281,7 @@ func (s *BackupService) ListBackups(dirPath string, instanceID string) ([]Backup
 			if engineFilter == "redis" && kind != "rdb" {
 				continue
 			}
-			if (engineFilter == "mongodb" || engineFilter == "minio") && kind != "zip" {
+			if isZipArchiveEngine(engineFilter) && kind != "zip" {
 				continue
 			}
 

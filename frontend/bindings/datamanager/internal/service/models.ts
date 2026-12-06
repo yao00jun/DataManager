@@ -358,6 +358,7 @@ export interface SettingsView {
      */
     "themeDensity": string;
     "externalClients"?: { [_ in string]?: string } | null;
+    "javaHome"?: string;
     "proxy": config$0.ProxyConfig;
     "catalogSourceUrl": string;
     "autoCheckPortBeforeStart": boolean;

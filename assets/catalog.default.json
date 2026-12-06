@@ -209,5 +209,97 @@
     "packageFormat": "exe",
     "binaryName": "minio.exe",
     "recommended": true
+  },
+  {
+    "id": "nginx-1.28.3-win64",
+    "engine": "nginx",
+    "version": "1.28.3",
+    "displayName": "Nginx 1.28.3 (稳定版)",
+    "description": "高性能 HTTP、反向代理与静态站点服务器（官方 Win64 绿色压缩包），默认端口 80，开箱支持多站点代理与静态托管。",
+    "arch": "windows-amd64",
+    "sizeBytes": 2743427,
+    "sha256": "",
+    "urls": [
+      "https://nginx.org/download/nginx-1.28.3.zip"
+    ],
+    "defaultPort": 80,
+    "stripTopDir": true,
+    "packageFormat": "zip",
+    "binaryName": "nginx.exe",
+    "recommended": true
+  },
+  {
+    "id": "nginx-1.26.3-win64",
+    "engine": "nginx",
+    "version": "1.26.3",
+    "displayName": "Nginx 1.26.3 (旧稳定版)",
+    "description": "兼容传统配置语法的 Nginx 1.26 分支官方 Win64 绿色包，适合老项目环境还原。",
+    "arch": "windows-amd64",
+    "sizeBytes": 2095246,
+    "sha256": "",
+    "urls": [
+      "https://nginx.org/download/nginx-1.26.3.zip"
+    ],
+    "defaultPort": 80,
+    "stripTopDir": true,
+    "packageFormat": "zip",
+    "binaryName": "nginx.exe",
+    "recommended": false
+  },
+  {
+    "id": "apache-2.4.71-win64",
+    "engine": "apache",
+    "version": "2.4.71",
+    "displayName": "Apache HTTP Server 2.4.71 (Win64)",
+    "description": "经典 Apache HTTP Server (Apache Lounge VS18 Win64 绿色包)，默认端口 80。注：若缺少运行库请确认系统已安装 VC++ 2015-2022 Redistributable。",
+    "arch": "windows-amd64",
+    "sizeBytes": 14518924,
+    "sha256": "",
+    "urls": [
+      "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip"
+    ],
+    "defaultPort": 80,
+    "stripTopDir": true,
+    "packageFormat": "zip",
+    "binaryName": "httpd.exe",
+    "recommended": true
+  },
+  {
+    "id": "tomcat-10.1.62-winx64",
+    "engine": "tomcat",
+    "version": "10.1.62",
+    "displayName": "Apache Tomcat 10.1.62 (Jakarta EE)",
+    "description": "Java Web 应用容器 (Jakarta EE 10 / Servlet 6.0)，官方 Win64 绿色包，默认端口 8080。启动前需在「设置中心」探测或指定本机 JDK。",
+    "arch": "windows-amd64",
+    "sizeBytes": 16713214,
+    "sha256": "",
+    "urls": [
+      "https://dlcdn.apache.org/tomcat/tomcat-10/v10.1.62/bin/apache-tomcat-10.1.62-windows-x64.zip",
+      "https://archive.apache.org/dist/tomcat/tomcat-10/v10.1.62/bin/apache-tomcat-10.1.62-windows-x64.zip"
+    ],
+    "defaultPort": 8080,
+    "stripTopDir": true,
+    "packageFormat": "zip",
+    "binaryName": "catalina.bat",
+    "recommended": true
+  },
+  {
+    "id": "tomcat-9.0.124-winx64",
+    "engine": "tomcat",
+    "version": "9.0.124",
+    "displayName": "Apache Tomcat 9.0.124 (Java EE 8)",
+    "description": "经典 Java Web 应用容器（兼容 javax.servlet 传统项目），官方 Win64 绿色包，默认端口 8080。启动前需在「设置中心」探测或指定本机 JDK。",
+    "arch": "windows-amd64",
+    "sizeBytes": 15631975,
+    "sha256": "",
+    "urls": [
+      "https://dlcdn.apache.org/tomcat/tomcat-9/v9.0.124/bin/apache-tomcat-9.0.124-windows-x64.zip",
+      "https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.124/bin/apache-tomcat-9.0.124-windows-x64.zip"
+    ],
+    "defaultPort": 8080,
+    "stripTopDir": true,
+    "packageFormat": "zip",
+    "binaryName": "catalina.bat",
+    "recommended": false
   }
 ]

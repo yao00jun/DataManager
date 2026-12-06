@@ -17,6 +17,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// DefaultUserAgent uses a standard browser User-Agent so upstream binary mirrors (e.g. Apache Lounge) allow downloads.
+const DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 // ProgressEvent reports real-time download and extraction progress to the UI.
 type ProgressEvent struct {
 	TaskID      string  `json:"taskId"`
@@ -179,7 +182,10 @@ func downloadSingle(
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "DataManager-Portable/1.0")
+	req.Header.Set("User-Agent", DefaultUserAgent)
+	if strings.Contains(strings.ToLower(rawURL), "apachelounge.com") {
+		req.Header.Set("Referer", "https://www.apachelounge.com/download/")
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {

@@ -137,6 +137,7 @@ export interface Settings {
      */
     "themeDensity": string;
     "externalClients"?: { [_ in string]?: string } | null;
+    "javaHome"?: string;
     "proxy": ProxyConfig;
     "catalogSourceUrl": string;
     "autoCheckPortBeforeStart": boolean;

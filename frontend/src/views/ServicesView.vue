@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NAlert,
   NButton,
@@ -48,7 +48,17 @@ import { useInstancesStore } from '../stores/instances'
 import { useLogsStore } from '../stores/logs'
 import { useMetricsStore } from '../stores/metrics'
 import { useSettingsStore } from '../stores/settings'
-import { ENGINE_FILTER_OPTIONS, type EngineFilterKey, engineMeta, supportsBackup } from '../utils/engine'
+import {
+  ENGINE_CATEGORY_OPTIONS,
+  ENGINE_FILTER_OPTIONS,
+  type EngineCategoryKey,
+  type EngineFilterKey,
+  engineMeta,
+  getEngineOptionsForCategory,
+  isDatabaseEngine,
+  isWebEngine,
+  supportsBackup,
+} from '../utils/engine'
 import BackupDrawer from '../components/BackupDrawer.vue'
 import CloneSnapshotModal from '../components/CloneSnapshotModal.vue'
 import ConfigDrawer from '../components/ConfigDrawer.vue'
@@ -84,15 +94,32 @@ function formatCardMem(mb: number): string {
 const showImportModal = ref(false)
 const showEditModal = ref(false)
 const editingInstance = ref<InstanceView | null>(null)
+const categoryFilter = ref<EngineCategoryKey>('all')
 const engineFilter = ref<EngineFilterKey>('all')
 
+const visibleEngineOptions = computed(() => getEngineOptionsForCategory(categoryFilter.value))
+
+watch(categoryFilter, () => {
+  const validValues = new Set(visibleEngineOptions.value.map((x) => x.value))
+  if (!validValues.has(engineFilter.value)) {
+    engineFilter.value = 'all'
+  }
+})
+
 const filteredInstances = computed(() => {
-  if (engineFilter.value === 'all') return instancesStore.items
-  return instancesStore.items.filter((x) => x.engine === engineFilter.value)
+  return instancesStore.items.filter((x) => {
+    if (categoryFilter.value === 'web' && !isWebEngine(x.engine)) return false
+    if (categoryFilter.value === 'database' && !isDatabaseEngine(x.engine)) return false
+    if (engineFilter.value !== 'all' && x.engine !== engineFilter.value) return false
+    return true
+  })
 })
 
 const selectedEngineLabel = computed(() => {
-  return ENGINE_FILTER_OPTIONS.find((opt) => opt.value === engineFilter.value)?.label ?? engineFilter.value
+  if (engineFilter.value !== 'all') {
+    return ENGINE_FILTER_OPTIONS.find((opt) => opt.value === engineFilter.value)?.label ?? engineFilter.value
+  }
+  return ENGINE_CATEGORY_OPTIONS.find((opt) => opt.value === categoryFilter.value)?.label ?? '全部'
 })
 const showConfigDrawer = ref(false)
 const configInstance = ref<InstanceView | null>(null)
@@ -429,6 +456,19 @@ async function handleOpenConsole(inst: InstanceView) {
   }
 }
 
+async function handleOpenWebURL(inst: InstanceView) {
+  const url = inst.connectionString || `http://127.0.0.1:${inst.port}`
+  if (inst.status !== 'running') {
+    message.warning(`请先启动 ${inst.name} 再在浏览器中打开访问`)
+    return
+  }
+  try {
+    await appStore.openExternalURL(url)
+  } catch (err) {
+    message.error(`打开访问地址失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 function openRemoveModal(inst: InstanceView) {
   removingInstance.value = inst
   removeDeleteFiles.value = false
@@ -595,15 +635,27 @@ async function confirmRemove() {
           </n-space>
         </n-space>
 
-        <n-radio-group v-model:value="engineFilter" size="small">
-          <n-radio-button
-            v-for="opt in ENGINE_FILTER_OPTIONS"
-            :key="opt.value"
-            :value="opt.value"
-          >
-            {{ opt.label }}
-          </n-radio-button>
-        </n-radio-group>
+        <n-space :size="8" align="center" wrap>
+          <n-radio-group v-model:value="categoryFilter" size="small">
+            <n-radio-button
+              v-for="cat in ENGINE_CATEGORY_OPTIONS"
+              :key="cat.value"
+              :value="cat.value"
+            >
+              {{ cat.label }}
+            </n-radio-button>
+          </n-radio-group>
+
+          <n-radio-group v-model:value="engineFilter" size="small">
+            <n-radio-button
+              v-for="opt in visibleEngineOptions"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </n-radio-button>
+          </n-radio-group>
+        </n-space>
       </n-space>
     </n-card>
 
@@ -788,12 +840,22 @@ async function confirmRemove() {
               <template #icon><n-icon><OpenOutline /></n-icon></template>
               控制台
             </n-button>
+            <n-button
+              v-else-if="isWebEngine(inst.engine)"
+              size="tiny"
+              quaternary
+              type="primary"
+              @click="handleOpenWebURL(inst)"
+            >
+              <template #icon><n-icon><OpenOutline /></n-icon></template>
+              打开访问
+            </n-button>
             <n-button v-else size="tiny" quaternary @click="handleOpenClientCLI(inst)">
               <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
               CLI
             </n-button>
             <n-dropdown
-              v-if="inst.engine !== 'minio'"
+              v-if="inst.engine !== 'minio' && !isWebEngine(inst.engine)"
               trigger="click"
               :options="externalClientOptions(inst)"
               @select="(k) => handleSelectExternalClient(inst, String(k))"
@@ -862,10 +924,12 @@ async function confirmRemove() {
             <n-descriptions-item label="当前解析安装目录" :span="2">
               <n-text code>{{ inst.resolvedInstallPath }}</n-text>
             </n-descriptions-item>
-            <n-descriptions-item label="数据目录 (DataDir)" :span="2">
+            <n-descriptions-item :label="isWebEngine(inst.engine) ? '站点目录' : '数据目录 (DataDir)'" :span="2">
               <n-space align="center" justify="space-between">
                 <n-text code>{{ inst.resolvedDataPath }}</n-text>
-                <n-button text size="tiny" @click="handleOpenDir(inst.resolvedDataPath)">打开数据目录</n-button>
+                <n-button text size="tiny" @click="handleOpenDir(inst.resolvedDataPath)">
+                  {{ isWebEngine(inst.engine) ? '打开站点目录' : '打开数据目录' }}
+                </n-button>
               </n-space>
             </n-descriptions-item>
           </n-descriptions>

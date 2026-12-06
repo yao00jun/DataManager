@@ -3,5 +3,6 @@
 
 export type {
     EnvCheckResult,
-    ExternalClientInfo
+    ExternalClientInfo,
+    JDKInfo
 } from "./models.js";

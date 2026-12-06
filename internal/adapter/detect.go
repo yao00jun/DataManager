@@ -66,8 +66,14 @@ func InspectLocalDirectory(appRoot, dirPath, preferredEngine string) (DetectedIn
 			engine = "redis"
 		case func() bool { _, _, ok := findMinIOExe(cleaned); return ok }():
 			engine = "minio"
+		case func() bool { _, _, ok := findNginxExe(cleaned); return ok }():
+			engine = "nginx"
+		case func() bool { _, _, ok := findApacheRoot(cleaned); return ok }():
+			engine = "apache"
+		case func() bool { _, _, ok := findTomcatRoot(cleaned); return ok }():
+			engine = "tomcat"
 		default:
-			return DetectedInstall{}, fmt.Errorf("未在该目录中识别到 MySQL / MariaDB / PostgreSQL / MongoDB / Redis / MinIO 主程序")
+			return DetectedInstall{}, fmt.Errorf("未在该目录中识别到 MySQL / MariaDB / PostgreSQL / MongoDB / Redis / MinIO / Nginx / Apache / Tomcat 主程序")
 		}
 	}
 
@@ -84,6 +90,12 @@ func InspectLocalDirectory(appRoot, dirPath, preferredEngine string) (DetectedIn
 		return inspectRedis(appRoot, cleaned)
 	case "minio":
 		return inspectMinIO(appRoot, cleaned)
+	case "nginx":
+		return inspectNginx(appRoot, cleaned)
+	case "apache":
+		return inspectApache(appRoot, cleaned)
+	case "tomcat":
+		return inspectTomcat(appRoot, cleaned)
 	default:
 		return DetectedInstall{}, fmt.Errorf("暂不支持的服务类型: %s", engine)
 	}
@@ -569,6 +581,15 @@ func ExeExistsForInstance(engine, resolvedInstallDir string) bool {
 		return ok
 	case "redis":
 		_, _, ok := findRedisExe(resolvedInstallDir)
+		return ok
+	case "nginx":
+		_, _, ok := findNginxExe(resolvedInstallDir)
+		return ok
+	case "apache":
+		_, _, ok := findApacheRoot(resolvedInstallDir)
+		return ok
+	case "tomcat":
+		_, _, ok := findTomcatRoot(resolvedInstallDir)
 		return ok
 	default:
 		return false

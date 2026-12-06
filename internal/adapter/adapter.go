@@ -24,6 +24,7 @@ type ResolvedInstance struct {
 	ResolvedLogPath     string
 	PidFilePath         string
 	ExePath             string
+	JavaHome            string
 }
 
 // ResolveInstance converts a persisted ServiceInstance into a ResolvedInstance using appPaths.
@@ -59,6 +60,12 @@ func ResolveInstance(paths config.AppPaths, inst config.ServiceInstance) Resolve
 		} else {
 			exePath = filepath.Join(installDir, "redis-server.exe")
 		}
+	case "nginx":
+		exePath = filepath.Join(installDir, "nginx.exe")
+	case "apache":
+		exePath = filepath.Join(installDir, "bin", "httpd.exe")
+	case "tomcat":
+		exePath = filepath.Join(installDir, "bin", "catalina.bat")
 	}
 
 	return ResolvedInstance{
@@ -99,6 +106,12 @@ func GetAdapter(engine string) (ServiceAdapter, error) {
 		return &MinIOAdapter{}, nil
 	case "redis":
 		return &RedisAdapter{}, nil
+	case "nginx":
+		return &NginxAdapter{}, nil
+	case "apache":
+		return &ApacheAdapter{}, nil
+	case "tomcat":
+		return &TomcatAdapter{}, nil
 	default:
 		return nil, fmt.Errorf("暂不支持的服务引擎: %s", engine)
 	}

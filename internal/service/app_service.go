@@ -182,6 +182,11 @@ func (s *AppService) CheckEnvironment() winutil.EnvCheckResult {
 	return winutil.CheckEnvironment()
 }
 
+// DetectJavaJDKs scans local Windows JDK/JRE installations merged with Settings.JavaHome.
+func (s *AppService) DetectJavaJDKs(configuredJavaHome string) []winutil.JDKInfo {
+	return winutil.DetectJDKs(configuredJavaHome)
+}
+
 // OpenExternalURL opens a trusted URL in the default Windows browser.
 func (s *AppService) OpenExternalURL(rawURL string) error {
 	if s.controller != nil && s.controller.app != nil {

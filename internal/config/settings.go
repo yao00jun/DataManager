@@ -27,6 +27,7 @@ type Settings struct {
 	ThemeRadius              string            `json:"themeRadius"`  // "sharp" | "islands" | "soft"
 	ThemeDensity             string            `json:"themeDensity"` // "compact" | "comfortable"
 	ExternalClients          map[string]string `json:"externalClients,omitempty"`
+	JavaHome                 string            `json:"javaHome,omitempty"`
 	Proxy                    ProxyConfig       `json:"proxy"`
 	CatalogSourceURL         string      `json:"catalogSourceUrl"`
 	AutoCheckPortBeforeStart bool        `json:"autoCheckPortBeforeStart"`
@@ -180,6 +181,8 @@ func sanitizeSettings(appRoot string, in Settings) Settings {
 	default:
 		out.Proxy.Mode = def.Proxy.Mode
 	}
+
+	out.JavaHome = strings.TrimSpace(out.JavaHome)
 
 	if out.ExternalClients != nil {
 		cleaned := make(map[string]string, len(out.ExternalClients))

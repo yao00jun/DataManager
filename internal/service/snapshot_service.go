@@ -62,6 +62,11 @@ func (s *InstanceService) CloneInstance(req CloneInstanceRequest) (config.Instan
 	usedPorts := make(map[int]bool)
 	for _, item := range s.store.List() {
 		usedPorts[item.Port] = true
+		if item.Engine == "tomcat" {
+			if f, fErr := adapter.ReadFormConfig(s.resolveInstance(item)); fErr == nil && f.ShutdownPort > 0 {
+				usedPorts[f.ShutdownPort] = true
+			}
+		}
 	}
 
 	newPort := req.NewPort
@@ -72,6 +77,7 @@ func (s *InstanceService) CloneInstance(req CloneInstanceRequest) (config.Instan
 		}
 		newPort = picked
 	}
+	usedPorts[newPort] = true
 
 	parentDir := strings.TrimSpace(req.TargetParentDir)
 	if parentDir == "" {
@@ -102,7 +108,13 @@ func (s *InstanceService) CloneInstance(req CloneInstanceRequest) (config.Instan
 		return config.InstanceView{}, fmt.Errorf("复制安装目录失败: %w", err)
 	}
 
-	dstData := filepath.Join(dstInstall, "data")
+	dataRel := "data"
+	if isSubPath(srcResolved.ResolvedInstallPath, srcResolved.ResolvedDataPath) {
+		if r, rErr := filepath.Rel(srcResolved.ResolvedInstallPath, srcResolved.ResolvedDataPath); rErr == nil {
+			dataRel = r
+		}
+	}
+	dstData := filepath.Join(dstInstall, dataRel)
 	if req.WithData && !isSubPath(srcResolved.ResolvedInstallPath, srcResolved.ResolvedDataPath) {
 		if err := copyDirectoryFiltered(srcResolved.ResolvedDataPath, dstData, ""); err != nil {
 			_ = os.RemoveAll(dstInstall)
@@ -157,6 +169,17 @@ func (s *InstanceService) CloneInstance(req CloneInstanceRequest) (config.Instan
 			form.Port = newPort
 			if cloned.Engine == "minio" {
 				form.ConsolePort = newPort + 1
+			}
+			if cloned.Engine == "tomcat" {
+				baseShutdown := form.ShutdownPort
+				if baseShutdown <= 0 {
+					baseShutdown = 8005
+				}
+				usedPorts[baseShutdown] = true
+				if shPort, sErr := pickNextAvailablePort(baseShutdown+1, usedPorts); sErr == nil {
+					form.ShutdownPort = shPort
+					usedPorts[shPort] = true
+				}
 			}
 			_ = adapter.WriteFormConfig(dstResolved, form)
 		}

@@ -354,6 +354,10 @@ type ServiceAdapter interface {
 - **M15 轻量 CLI、自拉起与源测速 (`internal/cli/runner.go` + `Settings.AutoStartGroups`)**：
   - `main.go` 启动入口最优先检查 `os.Args` 是否以 `cli` / `ctl` 开头，若匹配则绕过 GUI 窗口直接初始化底层 Stores/Adapters（或向运行中的实例通过本地控制端点转发）执行子命令并输出结构化结果。
   - `CatalogService.ProbeCatalogMirrors` 并发执行 `HEAD` 耗时探测，返回延迟毫秒数供前端排序高亮。
+- **M16 Web 服务器扩展与 JDK 注入 (`nginx.go`, `apache.go`, `tomcat.go`, `winutil/jdk.go`)**：
+  - `downloader/zip_extract.go` 扩展目录提级检测：支持去除单层公共外壳，且当根目录包含 `Apache24/bin/httpd.exe` 等知名内嵌子目录时自动提级解压至目标根路径，修复 Apache Lounge 压缩包附带说明文档引起的套娃问题；下载与测速请求统一附带标准 `User-Agent` 避免 403 拦截。
+  - 新增 `NginxAdapter`（`nginx.conf` 正斜杠重写与 `logs/`/`temp/` 自动补建、`nginx -p ... -s quit` 停机）、`ApacheAdapter`（动态刷新 `Define SRVROOT`、`Listen`、`DocumentRoot`、前台运行 `httpd.exe -f` 并交由 Job Object / 控制信号干净退出）、`TomcatAdapter`（基于 `winutil.DetectJDKs` 注入 `JAVA_HOME`/`CATALINA_HOME`/`CATALINA_BASE`，`catalina.bat run` 前台输出实时日志并支持基于 `conf/server.xml` 改写 HTTP + Shutdown 双端口）。
+  - `Settings` 新增 `JavaHome`（`json:"javaHome,omitempty"`）可选自定义 JDK 路径；`BackupService` 与 `CloneInstance` 将 Web 服务器 `DataPath` 映射为站点根/应用目录（`html` / `htdocs` / `webapps`），直接复用 `.zip` 归档与端口顺延克隆。
 
 ---
 
@@ -415,6 +419,7 @@ e:\WorkSpace\DataManager\
 | **M13：实例快速克隆与数据基线快照** | 支持带/不带数据克隆实例改端口、以及 DataDir 基线快照打点与一键回滚 | 3 秒克隆可独立启动的副实例；数据改乱后可一键回滚回指定快照 |
 | **M14：`Ctrl+K` 命令面板与外部工具直连** | 全局键盘命令中心、常见桌面客户端（DBeaver/Navicat/RedisInsight 等）探测与直连 | 按 `Ctrl+K` 键盘闭环启停与切页；可直拉本机数据库桌面客户端 |
 | **M15：轻量 CLI、自拉起与仓库测速** | 增加 `cli` 子命令模式、开机/启动软件自动拉起服务组、仓库镜像延迟测速 | 命令行执行启停与查状态正常；启动软件自动拉起预设服务组；源站延迟可见 |
+| **M16：Web 服务器扩展与细节优化** | 新增 Nginx / Apache / Tomcat 适配器、JDK 自动探测、Apache24 解压提级及两级分类筛选 | 三款 Web 服务可下载/导入、自动适配路径/JDK 并启停访问，10 引擎筛选清晰不挤压 |
 
 ---
 

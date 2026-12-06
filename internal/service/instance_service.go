@@ -17,6 +17,7 @@ import (
 	"datamanager/internal/adapter"
 	"datamanager/internal/config"
 	"datamanager/internal/process"
+	"datamanager/internal/winutil"
 )
 
 // ImportLocalRequest defines user-confirmed options when importing an existing portable folder.
@@ -207,7 +208,7 @@ func (s *InstanceService) StartInstance(id string) (config.InstanceView, error) 
 		return s.toView(existing), err
 	}
 
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	checkPort := true
 	if s.settingsStore != nil {
 		checkPort = s.settingsStore.Get().AutoCheckPortBeforeStart
@@ -234,7 +235,7 @@ func (s *InstanceService) StopInstance(id string) (config.InstanceView, error) {
 		return s.toView(existing), err
 	}
 
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	if s.beforeStopHook != nil && s.procMgr != nil && s.procMgr.Snapshot(id).Status == process.StatusRunning {
 		s.beforeStopHook(id)
 	}
@@ -264,8 +265,33 @@ func (s *InstanceService) StopAllInstances() {
 		if err != nil {
 			return adapter.ResolvedInstance{}, nil, false
 		}
-		return adapter.ResolveInstance(s.paths, inst), adp, true
+		return s.resolveInstance(inst), adp, true
 	})
+}
+
+func (s *InstanceService) resolveInstance(inst config.ServiceInstance) adapter.ResolvedInstance {
+	resolved := adapter.ResolveInstance(s.paths, inst)
+	if inst.Engine == "tomcat" && s.settingsStore != nil {
+		resolved.JavaHome = s.settingsStore.Get().JavaHome
+	}
+	return resolved
+}
+
+func (s *InstanceService) instanceEnvToolDirs(inst config.ServiceInstance) (string, []string, error) {
+	toolDir, err := resolveInstanceToolDir(s.paths, inst)
+	if err != nil {
+		return "", nil, err
+	}
+	dirs := []string{toolDir}
+	if inst.Engine == "tomcat" && s.settingsStore != nil {
+		if jdkHome, jErr := winutil.ResolveEffectiveJavaHome(s.settingsStore.Get().JavaHome); jErr == nil && jdkHome != "" {
+			jdkBin := filepath.Join(jdkHome, "bin")
+			if dirExists(jdkBin) {
+				dirs = append(dirs, jdkBin)
+			}
+		}
+	}
+	return toolDir, dirs, nil
 }
 
 // RemoveInstance removes an instance record and optionally deletes its installation folder.
@@ -310,11 +336,10 @@ func (s *InstanceService) GetInstanceEnvTerminalInfo(id string) (EnvTerminalInfo
 	if !ok {
 		return EnvTerminalInfo{}, fmt.Errorf("未找到指定实例: %s", id)
 	}
-	toolDir, err := resolveInstanceToolDir(s.paths, existing)
+	toolDir, dirs, err := s.instanceEnvToolDirs(existing)
 	if err != nil {
 		return EnvTerminalInfo{}, err
 	}
-	dirs := []string{toolDir}
 	return EnvTerminalInfo{
 		Label:             fmt.Sprintf("%s (:%d)", existing.Name, existing.Port),
 		WorkDir:           toolDir,
@@ -334,7 +359,7 @@ func (s *InstanceService) OpenInstanceEnvTerminal(id string, shell string, custo
 		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
 	}
 
-	toolDir, err := resolveInstanceToolDir(s.paths, existing)
+	toolDir, dirs, err := s.instanceEnvToolDirs(existing)
 	if err != nil {
 		return err
 	}
@@ -349,7 +374,7 @@ func (s *InstanceService) OpenInstanceEnvTerminal(id string, shell string, custo
 	}
 
 	label := fmt.Sprintf("%s (:%d)", existing.Name, existing.Port)
-	cmd := buildEnvTerminalCmd(workDir, []string{toolDir}, shell, existing.Name, []string{label})
+	cmd := buildEnvTerminalCmd(workDir, dirs, shell, existing.Name, []string{label})
 	return cmd.Start()
 }
 
@@ -359,7 +384,7 @@ func (s *InstanceService) OpenInstanceClientCLI(id string) error {
 	if !ok {
 		return fmt.Errorf("未找到指定实例: %s", id)
 	}
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
 	}
@@ -379,7 +404,7 @@ func (s *InstanceService) GetInstanceConfig(id string) (InstanceConfigBundle, er
 	if !ok {
 		return InstanceConfigBundle{}, fmt.Errorf("未找到指定实例: %s", id)
 	}
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	form, err := adapter.ReadFormConfig(resolved)
 	if err != nil {
 		return InstanceConfigBundle{}, err
@@ -407,7 +432,7 @@ func (s *InstanceService) SaveInstanceFormConfig(id string, form adapter.FormCon
 	if !ok {
 		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
 	}
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	if err := adapter.WriteFormConfig(resolved, form); err != nil {
 		return config.InstanceView{}, err
 	}
@@ -432,7 +457,7 @@ func (s *InstanceService) SaveInstanceRawConfig(id string, rawContent string) (c
 	if !ok {
 		return config.InstanceView{}, fmt.Errorf("未找到指定实例: %s", id)
 	}
-	resolved := adapter.ResolveInstance(s.paths, existing)
+	resolved := s.resolveInstance(existing)
 	port, bindAddr, err := adapter.SaveRawConfig(resolved, rawContent)
 	if err != nil {
 		return config.InstanceView{}, err
@@ -509,6 +534,8 @@ func resolveClientCLIArgs(existing config.ServiceInstance, resolved adapter.Reso
 			args = append(args, "-a", form.RequirePass)
 		}
 		return workDir, args, nil
+	case "nginx", "apache", "tomcat":
+		return "", nil, fmt.Errorf("Web 服务器无需数据库 CLI，请点击卡片上的「打开访问」在浏览器中打开，或使用「环境终端」")
 	default:
 		return "", nil, fmt.Errorf("不支持的引擎: %s", existing.Engine)
 	}
@@ -539,7 +566,7 @@ func buildWindowsClientCLICmd(workDir string, clientArgs []string) *exec.Cmd {
 }
 
 func (s *InstanceService) toView(inst config.ServiceInstance) config.InstanceView {
-	resolved := adapter.ResolveInstance(s.paths, inst)
+	resolved := s.resolveInstance(inst)
 
 	status := process.StatusStopped
 	pid := 0

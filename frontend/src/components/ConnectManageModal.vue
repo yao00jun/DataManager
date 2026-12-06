@@ -28,7 +28,7 @@ import {
 import type { ConnectionSnippets, MySQLDatabasesResult } from '../../bindings/datamanager/internal/adapter/models'
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import { useInstancesStore } from '../stores/instances'
-import { isSQLEngine } from '../utils/engine'
+import { isSQLEngine, isWebEngine } from '../utils/engine'
 
 const props = defineProps<{
   show: boolean
@@ -65,6 +65,7 @@ const newDBCharset = ref('utf8mb4')
 const creatingDB = ref(false)
 
 const isSQL = computed(() => (props.instance ? isSQLEngine(props.instance.engine) : false))
+const isWeb = computed(() => (props.instance ? isWebEngine(props.instance.engine) : false))
 const isRunning = computed(() => props.instance?.status === 'running')
 const supportsPassReset = computed(() => {
   const e = props.instance?.engine
@@ -221,9 +222,9 @@ async function handleDropDB(name: string) {
     @update:show="emit('update:show', $event)"
   >
     <n-tabs v-if="instance" v-model:value="activeTab" type="line" animated>
-      <n-tab-pane name="connect" tab="连接串与 .env">
+      <n-tab-pane name="connect" :tab="isWeb ? '访问地址与 .env' : '连接串与 .env'">
         <n-space vertical :size="12">
-          <div style="display: flex; gap: 8px; align-items: center">
+          <div v-if="!isWeb" style="display: flex; gap: 8px; align-items: center">
             <n-input
               v-model:value="dbNameInput"
               size="small"
@@ -241,33 +242,38 @@ async function handleDropDB(name: string) {
                 <n-tag size="small" :bordered="false" class="dm-metric-num">
                   {{ snippets.host }}:{{ snippets.port }}
                 </n-tag>
-                <n-text depth="2" style="font-size: 12px">
-                  用户：<n-text code>{{ snippets.user || '-' }}</n-text>
+                <n-text v-if="isWeb" depth="3" style="font-size: 12px">
+                  本地 Web 服务器 HTTP 访问地址
                 </n-text>
-                <n-space align="center" :size="4">
+                <template v-else>
                   <n-text depth="2" style="font-size: 12px">
-                    密码：
-                    <n-text code>
-                      {{
-                        snippets.password
-                          ? revealPass
-                            ? snippets.password
-                            : '••••••••'
-                          : '(空密码)'
-                      }}
-                    </n-text>
+                    用户：<n-text code>{{ snippets.user || '-' }}</n-text>
                   </n-text>
-                  <n-button
-                    v-if="snippets.password"
-                    text
-                    size="tiny"
-                    @click="revealPass = !revealPass"
-                  >
-                    <template #icon>
-                      <n-icon><EyeOffOutline v-if="revealPass" /><EyeOutline v-else /></n-icon>
-                    </template>
-                  </n-button>
-                </n-space>
+                  <n-space align="center" :size="4">
+                    <n-text depth="2" style="font-size: 12px">
+                      密码：
+                      <n-text code>
+                        {{
+                          snippets.password
+                            ? revealPass
+                              ? snippets.password
+                              : '••••••••'
+                            : '(空密码)'
+                        }}
+                      </n-text>
+                    </n-text>
+                    <n-button
+                      v-if="snippets.password"
+                      text
+                      size="tiny"
+                      @click="revealPass = !revealPass"
+                    >
+                      <template #icon>
+                        <n-icon><EyeOffOutline v-if="revealPass" /><EyeOutline v-else /></n-icon>
+                      </template>
+                    </n-button>
+                  </n-space>
+                </template>
               </n-space>
               <n-button
                 v-if="supportsPassReset"

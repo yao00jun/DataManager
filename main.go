@@ -28,7 +28,7 @@ var trayIcon []byte
 //go:embed assets/catalog.default.json
 var defaultCatalogJSON []byte
 
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"
 const mainWindowTitle = "DataManager - 绿色数据库与缓存服务管家"
 
 func init() {

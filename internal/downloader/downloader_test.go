@@ -110,3 +110,26 @@ func TestExtractZipBlocksZipSlipAndNonEmptyTarget(t *testing.T) {
 		t.Fatal("expected non-empty target rejection")
 	}
 }
+
+func TestExtractZipFlattensApacheLoungeLayout(t *testing.T) {
+	tmp := t.TempDir()
+	apacheZip := filepath.Join(tmp, "httpd.zip")
+	createTestZip(t, apacheZip, map[string]string{
+		"-- Win64 VS18 --":          "",
+		"ReadMe.txt":                "apache lounge readme",
+		"Apache24/bin/httpd.exe":    "MZ-httpd",
+		"Apache24/conf/httpd.conf":  "Define SRVROOT \"c:/Apache24\"",
+		"Apache24/htdocs/index.html": "<html>It works</html>",
+	})
+
+	targetDir := filepath.Join(tmp, "services", "apache-2.4.71")
+	if err := ExtractZipSafe(context.Background(), apacheZip, targetDir, true); err != nil {
+		t.Fatalf("ExtractZipSafe failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(targetDir, "bin", "httpd.exe")); err != nil {
+		t.Fatalf("expected Apache24/bin/httpd.exe promoted to targetDir/bin/httpd.exe: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(targetDir, "conf", "httpd.conf")); err != nil {
+		t.Fatalf("expected Apache24/conf/httpd.conf promoted to targetDir/conf/httpd.conf: %v", err)
+	}
+}

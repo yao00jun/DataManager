@@ -414,6 +414,22 @@ func BuildConnectionSnippets(inst ResolvedInstance, form FormConfig, dbName stri
 			URI: endpoint, Env: env, CLI: fmt.Sprintf("mc alias set local %s %s %s", endpoint, user, pass),
 		}
 
+	case "nginx", "apache", "tomcat":
+		endpoint := fmt.Sprintf("http://%s:%d", host, port)
+		if port == 80 {
+			endpoint = fmt.Sprintf("http://%s", host)
+		}
+		prefix := strings.ToUpper(inst.Engine)
+		env := strings.Join([]string{
+			fmt.Sprintf("%s_HOST=%s", prefix, host),
+			fmt.Sprintf("%s_PORT=%d", prefix, port),
+			fmt.Sprintf("%s_URL=%s", prefix, endpoint),
+		}, "\n")
+		return ConnectionSnippets{
+			Engine: inst.Engine, Host: host, Port: port,
+			URI: endpoint, Env: env, CLI: endpoint,
+		}
+
 	default:
 		return ConnectionSnippets{Engine: inst.Engine, Host: host, Port: port}
 	}

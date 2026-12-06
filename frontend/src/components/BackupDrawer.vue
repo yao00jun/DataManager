@@ -34,7 +34,7 @@ import type { InstanceView } from '../../bindings/datamanager/internal/config/mo
 import type { BackupRecord } from '../../bindings/datamanager/internal/service/models'
 import { useAppStore } from '../stores/app'
 import { useBackupStore } from '../stores/backup'
-import { engineMeta, isSQLEngine } from '../utils/engine'
+import { engineMeta, isSQLEngine, isWebEngine } from '../utils/engine'
 
 const props = defineProps<{
   show: boolean
@@ -382,7 +382,16 @@ async function handleDeleteFile(rec: BackupRecord) {
         </n-form>
 
         <n-tabs v-model:value="activeTab" type="line" animated>
-          <n-tab-pane name="export" :tab="isSQLEngine(instance.engine) ? '一键导出 SQL' : '导出 RDB 快照'">
+          <n-tab-pane
+            name="export"
+            :tab="
+              isSQLEngine(instance.engine)
+                ? '一键导出 SQL'
+                : instance.engine === 'redis'
+                  ? '导出 RDB 快照'
+                  : '打包目录快照 (.zip)'
+            "
+          >
             <template v-if="isSQLEngine(instance.engine)">
               <n-form label-placement="left" label-width="110" size="small">
                 <n-form-item :label="instance.engine === 'postgresql' ? 'postgres 密码' : 'root 密码'">
@@ -509,6 +518,9 @@ async function handleDeleteFile(rec: BackupRecord) {
                   <template v-if="instance.engine === 'mongodb'">
                     MongoDB 将对数据目录打包生成 <n-text code>.zip</n-text> 归档快照；为避免 WiredTiger 文件锁冲突，请先停止 MongoDB 再执行冷备份或还原。
                   </template>
+                  <template v-else-if="isWebEngine(instance.engine)">
+                    Web 服务器将把当前站点根目录（<n-text code>{{ instance.resolvedDataPath }}</n-text>）打包为 <n-text code>.zip</n-text> 归档快照；还原覆盖站点文件前需先停止实例。
+                  </template>
                   <template v-else>
                     MinIO 将把对象存储数据目录打包为 <n-text code>.zip</n-text> 归档快照，还原时需先停止 MinIO 实例。
                   </template>
@@ -621,7 +633,7 @@ async function handleDeleteFile(rec: BackupRecord) {
                     去还原
                   </n-button>
                   <n-popconfirm
-                    v-if="(instance.engine === 'mongodb' || instance.engine === 'minio') && rec.kind === 'zip'"
+                    v-if="(instance.engine === 'mongodb' || instance.engine === 'minio' || isWebEngine(instance.engine)) && rec.kind === 'zip'"
                     @positive-click="handleRestoreDataZip(rec)"
                   >
                     <template #trigger>

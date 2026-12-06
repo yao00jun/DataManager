@@ -132,7 +132,10 @@ func (s *CatalogService) ProbeCatalogMirrors() []MirrorProbeResult {
 					lastErr = err.Error()
 					continue
 				}
-				req.Header.Set("User-Agent", "DataManager-MirrorProbe/1.0")
+				req.Header.Set("User-Agent", downloader.DefaultUserAgent)
+				if strings.Contains(strings.ToLower(rawURL), "apachelounge.com") {
+					req.Header.Set("Referer", "https://www.apachelounge.com/download/")
+				}
 				start := time.Now()
 				resp, err := client.Do(req)
 				elapsed := time.Since(start).Milliseconds()
@@ -221,10 +224,23 @@ func (s *CatalogService) SuggestInstallPaths(catalogID string) (InstallPathSugge
 		CatalogID:         item.ID,
 		DefaultName:       item.DisplayName,
 		DefaultInstallDir: targetInstall,
-		DefaultDataDir:    filepath.Join(targetInstall, "data"),
+		DefaultDataDir:    defaultDataDirForEngine(item.Engine, targetInstall),
 		DefaultPort:       item.DefaultPort,
 		PathValidation:    config.ValidatePath(s.paths.AppRoot, targetInstall),
 	}, nil
+}
+
+func defaultDataDirForEngine(engine, installDir string) string {
+	switch engine {
+	case "nginx":
+		return filepath.Join(installDir, "html")
+	case "apache":
+		return filepath.Join(installDir, "htdocs")
+	case "tomcat":
+		return filepath.Join(installDir, "webapps")
+	default:
+		return filepath.Join(installDir, "data")
+	}
 }
 
 // StartInstall validates target paths and starts an asynchronous download + extraction + registration task.
@@ -265,7 +281,7 @@ func (s *CatalogService) StartInstall(req InstallPackageRequest) (string, error)
 		bindAddr = "127.0.0.1"
 	}
 
-	resolvedData := filepath.Join(resolvedInstall, "data")
+	resolvedData := defaultDataDirForEngine(item.Engine, resolvedInstall)
 	if customData := strings.TrimSpace(req.CustomDataDir); customData != "" {
 		resolvedData = config.ResolvePath(s.paths.AppRoot, customData)
 	}

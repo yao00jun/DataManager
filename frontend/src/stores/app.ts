@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import * as AppService from '../../bindings/datamanager/internal/service/appservice'
 import type { AppInfo } from '../../bindings/datamanager/internal/service/models'
-import type { EnvCheckResult } from '../../bindings/datamanager/internal/winutil/models'
+import type { EnvCheckResult, JDKInfo } from '../../bindings/datamanager/internal/winutil/models'
 import {
   buildThemeBundle,
   normalizeThemeSetting,
@@ -17,6 +17,8 @@ export const useAppStore = defineStore('app', () => {
   const appInfo = ref<AppInfo | null>(null)
   const envCheck = ref<EnvCheckResult | null>(null)
   const checkingEnv = ref(false)
+  const detectedJDKs = ref<JDKInfo[]>([])
+  const detectingJDKs = ref(false)
   const loadingInfo = ref(false)
   const infoError = ref('')
   const showCloseModal = ref(false)
@@ -118,11 +120,24 @@ export const useAppStore = defineStore('app', () => {
     await AppService.OpenExternalURL(url)
   }
 
+  async function detectJavaJDKs(configuredJavaHome = '') {
+    detectingJDKs.value = true
+    try {
+      const list = await AppService.DetectJavaJDKs(configuredJavaHome)
+      detectedJDKs.value = list ?? []
+      return detectedJDKs.value
+    } finally {
+      detectingJDKs.value = false
+    }
+  }
+
   return {
     activeNav,
     appInfo,
     envCheck,
     checkingEnv,
+    detectedJDKs,
+    detectingJDKs,
     loadingInfo,
     infoError,
     showCloseModal,
@@ -141,5 +156,6 @@ export const useAppStore = defineStore('app', () => {
     quitApp,
     checkEnvironment,
     openExternalURL,
+    detectJavaJDKs,
   }
 })
