@@ -2,6 +2,18 @@
 
 所有关于 **DataManager** 绿色便携版的重要功能新增与问题修复均记录在此文件中。
 
+## [v1.1.0] - 2026-12-07
+
+### 新增功能（Added）
+- **Web 服务器扩展：Nginx / Apache HTTP Server / Apache Tomcat（M16）**：
+  - **软件仓库与目录兼容**：内置 `Nginx 1.28.3 / 1.26.3`、`Apache HTTP Server 2.4.71`、`Apache Tomcat 10.1.62 / 9.0.124` 已验源官方绿色包；下载器支持标准浏览器 User-Agent 请求头，并在解压 Apache Lounge 压缩包时自动提级去除内嵌 `Apache24/` 外壳目录；
+  - **三款原生便携适配器**：Nginx 启动前自动将 `conf/nginx.conf` 路径规范化为正斜杠 `/` 并用 `nginx.exe -s quit` 优雅停机；Apache 自动改写 `Define SRVROOT`、`Listen` 与 `DocumentRoot` 并清理残留 `httpd.pid`；Tomcat 前台运行 `catalina.bat run` 统一采集日志与 PID，停止时通过 TCP 发送 `SHUTDOWN` 指令优雅关闭；
+  - **本机 JDK 探测与绑定（`settings.json` `javaHome`）**：设置中心新增「Java / JDK 运行环境（Tomcat 所需）」面板，自动扫描 Windows 常见 JDK 安装位置、`JAVA_HOME` 与 `PATH` 并支持手动指定目录，启动 Tomcat 时自动注入临时环境变量，绝不修改系统注册表与全局环境变量；
+  - **服务克隆与站点目录协同**：支持对 Nginx（`html`）、Apache（`htdocs`）、Tomcat（`webapps`）站点目录执行 `.zip` 备份与还原、环境终端注入（含 Tomcat 的 JDK `bin`），并在克隆 Tomcat 时同时避让 HTTP 端口与 `Shutdown` 端口。
+
+### 体验优化（Improved）
+- **两级分类筛选与卡片专属交互**：软件仓库与服务管理全面升级为「全部类别 / 数据库与存储 / Web 服务器」+ 具体引擎两级筛选，容纳全部 9 大引擎不拥挤；Web 服务卡片提供 **「打开访问」** 浏览器直达按钮与 **「站点目录」** 展示，连接弹窗与配置抽屉同步适配 Web 配置表单（含 Tomcat `Shutdown 端口`）与 `.env` 模板。
+
 ## [v1.0.0] - 2026-12-06
 
 ### 新增功能（Added）

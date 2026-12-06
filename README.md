@@ -1,22 +1,23 @@
-# DataManager · 绿色数据库与缓存服务管家
+# DataManager · 绿色数据库与 Web 服务管家
 
-**DataManager** 是一款专为 Windows 10 / Windows 11（x64）打造的**轻量级、纯绿色便携版开源数据库与缓存服务管家**，基于 `Wails v3 + Go + Vue 3 + TypeScript + Naive UI` 构建。
+**DataManager** 是一款专为 Windows 10 / Windows 11（x64）打造的**轻量级、纯绿色便携版开源本地开发环境服务管家**，基于 `Wails v3 + Go + Vue 3 + TypeScript + Naive UI` 构建。
 
-无需系统安装向导、不写 Windows 注册表、不污染全局环境变量，即可在一台电脑甚至随身移动硬盘上同时管理多版本 **MySQL、MariaDB、PostgreSQL、MongoDB、Redis 与 MinIO**。
+无需系统安装向导、不写 Windows 注册表、不污染全局环境变量，即可在一台电脑甚至随身移动硬盘上同时管理多版本 **MySQL、MariaDB、PostgreSQL、MongoDB、Redis、MinIO、Nginx、Apache HTTP Server 与 Apache Tomcat** 共 9 大引擎。
 
 ---
 
-## 核心特性（v1.0.0）
+## 核心特性（v1.1.0）
 
 - **纯绿色便携与自定义路径**：
   - 位于主程序根目录内的路径自动以相对路径保存，整体复制或改盘符后再次启动依然可用；
   - 支持自定义默认安装目录、默认备份目录，也可在安装或导入单个实例时指定跨盘符目录与独立 `DataDir`。
 - **在线软件仓库与本地包导入**：
-  - 内置 **MySQL**（8.4 LTS / 8.0 / 5.7）、**MariaDB**（11.4 LTS / 10.11 LTS）、**PostgreSQL**（17.4 / 16.8）、**MongoDB**（8.0 / 7.0）、**Redis**（8.12 / 7.4 / 5.0）与 **MinIO** 开源社区版，支持 `.zip` 解压与单 `.exe` 校验部署；
+  - 支持「全部类别 / 数据库与存储 / Web 服务器」两级筛选，内置 **MySQL**（8.4 LTS / 8.0 / 5.7）、**MariaDB**（11.4 LTS / 10.11 LTS）、**PostgreSQL**（17.4 / 16.8）、**MongoDB**（8.0 / 7.0）、**Redis**（8.12 / 7.4 / 5.0）、**MinIO** 开源社区版，以及 **Nginx**（1.28 / 1.26）、**Apache HTTP Server**（2.4.71）、**Apache Tomcat**（10.1 / 9.0），支持 `.zip` 自动提级解压与单 `.exe` 校验部署；
   - 支持系统代理与手动 HTTP 代理、下载取消、SHA256 校验与 ZipSlip 安全解压；
-  - 支持自动识别并导入电脑本地已解压的任意上述 6 类服务文件夹。
+  - 支持自动识别并导入电脑本地已解压的任意上述 9 类服务文件夹。
 - **服务生命周期与安全托管**：
   - MySQL / MariaDB 自动初始化与 `mysqladmin` / `mariadb-admin` 优雅停止；PostgreSQL 自动 `initdb`（UTF8 + `locale=C`）与 `pg_ctl -m fast` 停机；Redis 支持 `PING` 与 `SHUTDOWN SAVE`；MongoDB 与 MinIO 支持秒级进程托管；
+  - Nginx / Apache / Tomcat 自动同步路径与双端口配置，支持本机 JDK 自动探测或手动指定，Web 卡片一键「打开访问」直达本地站点；
   - MinIO 卡片直接展示 S3 API 端点与一键跳转浏览器 **“控制台”** 按钮；
   - 启动前自动探测端口占用，配合 Windows Job Object 托管进程树，退出主程序“停止服务并退出”后不留后台僵尸进程。
 - **项目服务组一键批启停（M5）**：
@@ -45,6 +46,8 @@
   - 按 `Ctrl+K` 键盘模糊检索直达全部实例/服务组/日志/主题操作；自动探测或绑定 DBeaver、HeidiSQL、Navicat、DataGrip、RedisInsight 等常用桌面端一键打开。
 - **轻量 CLI 与自启测速（M15）**：
   - 支持 `datamanager.exe cli` 命令行操控与环境变量输出；支持服务组打开即自启及软件仓库源站并发测速。
+- **Web 服务器扩展与本机 JDK 探测（M16）**：
+  - 全量覆盖 Nginx、Apache HTTP Server 与 Apache Tomcat 下载、自动修正配置、日志流采集与 `.zip` 站点目录快照备份还原；设置中心内置本机 JDK 自动探测与手动指定（仅作用于软件内 Tomcat 启动）。
 - **常用辅助与桌面集成**：
   - 2000 行环形实时日志查看、表单 + `CodeMirror 6` 源码双模式配置编辑器、一键拉起独立 `mysql.exe` / `redis-cli.exe` 终端窗口；
   - Wails v3 原生单实例防多开唤醒、系统托盘常驻、VC++ x64 运行库与 WebView2 环境自检。
