@@ -21,7 +21,36 @@ let view: EditorView | null = null
 const themeCompartment = new Compartment()
 
 function buildThemeExtension(isDark: boolean) {
-  return isDark ? oneDark : EditorView.theme({})
+  if (isDark) {
+    return [
+      oneDark,
+      EditorView.theme(
+        {
+          '&': {
+            backgroundColor: 'var(--dm-terminal-bg)',
+            color: 'var(--dm-terminal-text)',
+          },
+          '.cm-gutters': {
+            backgroundColor: 'var(--dm-elevated-bg)',
+            color: 'var(--dm-text-muted)',
+            borderRight: '1px solid var(--dm-border)',
+          },
+        },
+        { dark: true }
+      ),
+    ]
+  }
+  return EditorView.theme({
+    '&': {
+      backgroundColor: 'var(--dm-terminal-bg)',
+      color: 'var(--dm-terminal-text)',
+    },
+    '.cm-gutters': {
+      backgroundColor: 'var(--dm-elevated-bg)',
+      color: 'var(--dm-text-muted)',
+      borderRight: '1px solid var(--dm-border)',
+    },
+  })
 }
 
 onMounted(() => {
@@ -37,12 +66,13 @@ onMounted(() => {
         '&': {
           height: '440px',
           fontSize: '13px',
-          borderRadius: '6px',
-          border: '1px solid rgba(128, 128, 128, 0.25)',
+          borderRadius: 'var(--dm-radius-card)',
+          border: '1px solid var(--dm-border)',
+          overflow: 'hidden',
         },
         '.cm-scroller': {
           overflow: 'auto',
-          fontFamily: "Consolas, 'Cascadia Mono', monospace",
+          fontFamily: "'JetBrains Mono', 'Cascadia Mono', Consolas, monospace",
         },
       }),
       EditorView.updateListener.of((update) => {

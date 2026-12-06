@@ -1,0 +1,147 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--dm-canvas-bg);
+  color: var(--dm-text-primary);
+  font-family: 'Inter', 'Microsoft YaHei UI', 'PingFang SC', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* IntelliJ IDEA Islands floating container shell */
+.dm-shell {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  padding: var(--dm-shell-gap);
+  gap: var(--dm-shell-gap);
+  box-sizing: border-box;
+  background-color: var(--dm-canvas-bg);
+  transition: background-color 0.2s ease;
+}
+
+.dm-island {
+  background-color: var(--dm-island-bg);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-island);
+  box-shadow: var(--dm-shadow-island);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    border-radius 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.dm-sider-island {
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px;
+  box-sizing: border-box;
+}
+
+.dm-main-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dm-shell-gap);
+}
+
+.dm-header-island {
+  height: var(--dm-header-height);
+  padding: 0 18px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dm-workspace-island {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--dm-content-pad);
+  box-sizing: border-box;
+}
+
+/* Brand block */
+.dm-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--dm-radius-control);
+  background: linear-gradient(135deg, var(--dm-accent), var(--dm-info));
+  color: var(--dm-accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px var(--dm-accent-soft);
+}
+
+/* Polished surface cards inside views */
+.dm-surface-tile {
+  background-color: var(--dm-elevated-bg);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-control);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.dm-surface-tile:hover {
+  border-color: var(--dm-border-strong);
+}
+
+.dm-metric-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Terminal & log panel */
+.dm-terminal-panel {
+  background-color: var(--dm-terminal-bg);
+  color: var(--dm-terminal-text);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-card);
+  font-family: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* Subtle card shadows & hover transitions on Naive UI cards */
+.n-card {
+  box-shadow: var(--dm-shadow-card);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    border-radius 0.18s ease;
+}
+
+/* Slim custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--dm-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dm-scrollbar-thumb-hover);
+}

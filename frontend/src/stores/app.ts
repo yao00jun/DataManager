@@ -1,8 +1,13 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import * as AppService from '../../bindings/datamanager/internal/service/appservice'
 import type { AppInfo } from '../../bindings/datamanager/internal/service/models'
 import type { EnvCheckResult } from '../../bindings/datamanager/internal/winutil/models'
+import {
+  buildThemeBundle,
+  normalizeThemeSetting,
+  resolveThemePreset,
+} from '../themes/presets'
 import { useSettingsStore } from './settings'
 
 export type NavKey = 'services' | 'catalog' | 'logs' | 'settings'
@@ -19,14 +24,41 @@ export const useAppStore = defineStore('app', () => {
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
   )
 
-  const effectiveDark = computed(() => {
+  const themeSetting = computed(() => {
     const settingsStore = useSettingsStore()
-    const theme = settingsStore.current?.theme ?? 'dark'
-    if (theme === 'auto') {
-      return systemPrefersDark.value
-    }
-    return theme === 'dark'
+    return normalizeThemeSetting(settingsStore.current?.theme)
   })
+
+  const activePreset = computed(() => {
+    const settingsStore = useSettingsStore()
+    return resolveThemePreset(settingsStore.current?.theme, systemPrefersDark.value)
+  })
+
+  const effectiveDark = computed(() => activePreset.value.isDark)
+
+  const themeBundle = computed(() => {
+    const settingsStore = useSettingsStore()
+    return buildThemeBundle(activePreset.value, {
+      accent: settingsStore.current?.themeAccent,
+      radius: settingsStore.current?.themeRadius,
+      density: settingsStore.current?.themeDensity,
+    })
+  })
+
+  watch(
+    [themeBundle, activePreset],
+    ([bundle, preset]) => {
+      if (typeof document === 'undefined') return
+      const root = document.documentElement
+      root.style.colorScheme = preset.isDark ? 'dark' : 'light'
+      root.dataset.theme = preset.id
+      root.dataset.themeMode = preset.isDark ? 'dark' : 'light'
+      for (const [key, val] of Object.entries(bundle.cssVars)) {
+        root.style.setProperty(key, val)
+      }
+    },
+    { immediate: true }
+  )
 
   async function loadAppInfo() {
     loadingInfo.value = true
@@ -90,7 +122,10 @@ export const useAppStore = defineStore('app', () => {
     infoError,
     showCloseModal,
     systemPrefersDark,
+    themeSetting,
+    activePreset,
     effectiveDark,
+    themeBundle,
     loadAppInfo,
     pickDirectory,
     pickBackupFile,

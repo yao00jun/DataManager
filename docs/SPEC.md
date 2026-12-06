@@ -326,6 +326,18 @@ type ServiceAdapter interface {
   - `MetricsService.SampleMetrics()` 汇总运行中托管实例、`DataManager` 自进程及整机内存快照，并自动清理已停止实例的历史采样点。
   - 前端 `useMetricsStore` 在 `ServicesView` 可见且浏览器视图未隐藏（`!document.hidden`）时按 `2s` / `5s` 轮询；窗口缩入托盘或切换到其他页签时自动清除定时器，彻底保持后台静默。
 
+### 5.12 桌面视觉重塑与主题切换引擎（M10 设计）
+- **配置模型与向后兼容 (`internal/config/settings.go`)**：
+  - 扩展 `Settings` 结构体与 `sanitizeSettings`：
+    - `Theme` 默认值由 `"dark"` 升级为 `"islands-dark"`，支持 `"auto"`、`"dark"`、`"light"` 以及预设 ID（`"islands-dark"` / `"islands-light"` / `"islands-darcula"` / `"tokyo-night"` / `"catppuccin-mocha"` / `"catppuccin-latte"` / `"nord"` / `"emerald-dark"`）；向后保留旧配置 `"dark"` / `"light"` 并在前端映射对应 Islands 主题，不破坏老用户 `settings.json`。
+    - 新增可选外观微调字段 `ThemeAccent`（如 `""` 跟随预设或 `"#3574F0"` 等强调色）、`ThemeRadius`（`"sharp"` | `"islands"` | `"soft"`，默认 `"islands"`）与 `ThemeDensity`（`"compact"` | `"comfortable"`，默认 `"comfortable"`）。
+- **设计令牌与主题映射引擎 (`frontend/src/themes/` + `frontend/src/styles/theme.css`)**：
+  - 每一套 `ThemePreset` 声明两层样式输出：
+    1. **CSS 设计令牌（`--dm-*`）**：包含 `--dm-canvas-bg`（外层画布底色）、`--dm-island-bg`（导航与侧边栏岛屿底色）、`--dm-card-bg`（卡片底色）、`--dm-elevated-bg`（悬浮/嵌套块底色）、`--dm-border` / `--dm-border-strong`、`--dm-text-primary` / `--dm-text-secondary` / `--dm-text-muted`、`--dm-accent` / `--dm-accent-hover` / `--dm-accent-pressed` / `--dm-accent-soft`、`--dm-terminal-bg` / `--dm-terminal-text`、`--dm-scrollbar-thumb`、`--dm-radius-island` / `--dm-radius-control`、`--dm-shadow-island`；
+    2. **Naive UI 动态覆写（`GlobalThemeOverrides`）**：由当前预设 + 用户微调（强调色/圆角/密度）实时计算生成 `common` 与核心组件（`Layout`、`Card`、`Menu`、`Button`、`Tag`、`Input`、`Select`、`Modal`、`Drawer`、`Radio`、`Descriptions`、`Alert`）的覆写对象注入 `<n-config-provider>`。
+  - **CodeMirror 与终端日志联动**：日志视图改用 `--dm-terminal-*` 令牌；`CodeEditor.vue` 根据当前激活皮肤明暗与背景变量重构 `EditorView.theme(...)`，浅色主题使用柔和浅底语法高亮、深色主题自动匹配暗色背景，消除白底突兀黑框或暗底看不清问题。
+  - **Islands 空间结构**：`App.vue` 外层采用 `--dm-canvas-bg` 画布配合 `padding / gap` 间距把左侧边栏、顶部工具条与主内容工作区塑造成圆角独立岛屿（`.dm-island`），辅以极细滚动条与 `tabular-nums` 等宽数字样式。
+
 ---
 
 ## 6. 建议代码仓库结构
@@ -339,8 +351,10 @@ e:\WorkSpace\DataManager\
 ├── frontend/                       # Wails v3 Vue + TS + Vite 前端工程
 │   ├── bindings/                   # Wails v3 自动生成的 Go->TS 类型绑定（勿手改）
 │   ├── src/
-│   │   ├── components/             # 实例卡片、安装弹窗、路径选择器、日志查看器、配置编辑器、服务组弹窗、备份抽屉
-│   │   ├── stores/                 # Pinia 状态仓库 (app, instances, downloads, settings, groups, backup)
+│   │   ├── components/             # 实例卡片、安装弹窗、路径选择器、日志查看器、配置编辑器、服务组弹窗、备份抽屉、主题选择器
+│   │   ├── stores/                 # Pinia 状态仓库 (app, instances, downloads, settings, groups, backup, metrics)
+│   │   ├── styles/                 # 全局设计令牌样式、桌面精细滚动条与 Islands 岛屿容器样式
+│   │   ├── themes/                 # IntelliJ Islands / Tokyo Night / Catppuccin / Nord 等主题预设与 Naive UI 覆写生成
 │   │   ├── views/                  # ServicesView, CatalogView, LogsView, SettingsView
 │   │   └── App.vue
 │   └── package.json
@@ -378,6 +392,7 @@ e:\WorkSpace\DataManager\
 | **M7：临时终端 PATH 一键切换** | 增强实例/服务组终端注入前置 `PATH`，支持 CMD/PowerShell、服务组 `WorkDir` 与一键复制切换脚本 | 新开终端直接运行对应版本 `mysql`/`redis-cli`，系统永久 `PATH` 无改动 |
 | **M8：四引擎扩展适配器** | 新增 `MariaDB`、`PostgreSQL`、`MongoDB`、`MinIO` 适配器、仓库包清单（含单 `.exe` 下载支持）、表单/YAML/env 配置与导入识别 | 四引擎均可下载/本地导入、编辑配置、安全启停、加入服务组与切换环境终端（MariaDB/PostgreSQL 同步支持 SQL 备份还原） |
 | **M9：轻量化进程资源监控面板** | 基于纯 Go Win32 API 采样内存/CPU/时长，提供主面板资源汇总条与实例实时指标徽章，隐藏/切换时自动节能 | 主面板实时展示各服务内存/CPU/运行时长、自进程占用与整机内存；隐藏托盘无轮询浪费 |
+| **M10：Islands 美化与主题切换系统** | 落地 IntelliJ IDEA Islands 默认视觉、8 套热门主题预设、强调色/圆角/密度微调及全页面令牌化 | 默认呈现清晰岛屿层次；可一键或画廊切换 8 套深/浅皮肤，配置持久化且 CodeMirror/日志/卡片全联动 |
 
 ---
 

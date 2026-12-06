@@ -583,7 +583,7 @@ async function confirmRemove() {
       <n-gi v-for="inst in filteredInstances" :key="inst.id">
         <n-card
           size="small"
-          :style="inst.status === 'running' ? 'border-left: 3px solid #22c55e' : ''"
+          :style="inst.status === 'running' ? 'border-left: 3px solid var(--dm-success)' : ''"
         >
           <template #header>
             <n-space align="center" :size="8" wrap>
@@ -614,6 +614,7 @@ async function confirmRemove() {
                 size="tiny"
                 type="info"
                 :bordered="false"
+                class="dm-metric-num"
               >
                 CPU {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
                 {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }} ·

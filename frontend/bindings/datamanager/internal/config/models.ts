@@ -90,9 +90,24 @@ export interface Settings {
     "closeBehavior": string;
 
     /**
-     * "auto" | "dark" | "light"
+     * "auto" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
      */
     "theme": string;
+
+    /**
+     * optional "#RRGGBB", empty = preset default
+     */
+    "themeAccent": string;
+
+    /**
+     * "sharp" | "islands" | "soft"
+     */
+    "themeRadius": string;
+
+    /**
+     * "compact" | "comfortable"
+     */
+    "themeDensity": string;
     "proxy": ProxyConfig;
     "catalogSourceUrl": string;
     "autoCheckPortBeforeStart": boolean;

@@ -112,9 +112,9 @@ function barColor(engine: string): string {
     <div v-if="metricsStore.snapshot" style="margin-top: 10px">
       <n-grid :cols="4" :x-gap="10" :y-gap="8" responsive="screen" item-responsive>
         <n-gi span="4 s:2 m:1">
-          <div style="padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.2)">
+          <div class="dm-surface-tile" style="padding: 8px 10px">
             <n-text depth="3" style="font-size: 11px">运行中服务 CPU</n-text>
-            <div style="font-weight: 600; font-size: 15px; margin-top: 2px">
+            <div class="dm-metric-num" style="font-weight: 600; font-size: 15px; margin-top: 2px">
               {{ metricsStore.snapshot.totalServicesCpuPercent.toFixed(1) }}%
               <n-text depth="3" style="font-size: 12px; font-weight: 400">
                 · {{ metricsStore.snapshot.runningCount }} 个运行中
@@ -124,18 +124,18 @@ function barColor(engine: string): string {
         </n-gi>
 
         <n-gi span="4 s:2 m:1">
-          <div style="padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.2)">
+          <div class="dm-surface-tile" style="padding: 8px 10px">
             <n-text depth="3" style="font-size: 11px">托管服务总内存</n-text>
-            <div style="font-weight: 600; font-size: 15px; margin-top: 2px; color: #22c55e">
+            <div class="dm-metric-num" style="font-weight: 600; font-size: 15px; margin-top: 2px; color: var(--dm-success)">
               {{ formatMemMB(metricsStore.snapshot.totalServicesMemoryMb) }}
             </div>
           </div>
         </n-gi>
 
         <n-gi span="4 s:2 m:1">
-          <div style="padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.2)">
+          <div class="dm-surface-tile" style="padding: 8px 10px">
             <n-text depth="3" style="font-size: 11px">DataManager 自身占用</n-text>
-            <div style="font-weight: 600; font-size: 15px; margin-top: 2px">
+            <div class="dm-metric-num" style="font-weight: 600; font-size: 15px; margin-top: 2px">
               {{ formatMemMB(metricsStore.snapshot.selfMemoryMb) }}
               <n-text depth="3" style="font-size: 12px; font-weight: 400">
                 · CPU {{ metricsStore.snapshot.selfCpuPercent.toFixed(1) }}%
@@ -145,10 +145,10 @@ function barColor(engine: string): string {
         </n-gi>
 
         <n-gi span="4 s:2 m:1">
-          <div style="padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.2)">
+          <div class="dm-surface-tile" style="padding: 8px 10px">
             <n-space justify="space-between" align="center">
               <n-text depth="3" style="font-size: 11px">整机物理内存</n-text>
-              <n-text depth="3" style="font-size: 11px">
+              <n-text depth="3" class="dm-metric-num" style="font-size: 11px">
                 {{ formatMemMB(metricsStore.snapshot.systemMemoryUsedMb) }} / {{ formatMemMB(metricsStore.snapshot.systemMemoryTotalMb) }}
               </n-text>
             </n-space>
@@ -175,7 +175,8 @@ function barColor(engine: string): string {
           <div
             v-for="item in instanceList"
             :key="item.instanceId"
-            style="padding: 6px 10px; border-radius: 6px; background: rgba(128,128,128,0.06)"
+            class="dm-surface-tile"
+            style="padding: 7px 10px"
           >
             <n-space align="center" justify="space-between" wrap>
               <n-space align="center" :size="6">
@@ -184,22 +185,22 @@ function barColor(engine: string): string {
                 </n-tag>
                 <span style="font-weight: 500; font-size: 12px">{{ item.name }}</span>
                 <n-tag size="tiny" :bordered="false">:{{ item.port }}</n-tag>
-                <n-text depth="3" style="font-size: 11px">
+                <n-text depth="3" class="dm-metric-num" style="font-size: 11px">
                   PID {{ item.pid }}<template v-if="item.processCount > 1">（共 {{ item.processCount }} 进程）</template>
                 </n-text>
               </n-space>
 
               <n-space align="center" :size="10">
-                <n-text depth="3" style="font-size: 11px">运行 {{ item.uptimeText }}</n-text>
-                <n-tag size="tiny" :bordered="false">CPU {{ item.cpuPercent.toFixed(1) }}%</n-tag>
-                <span style="font-weight: 600; font-size: 12px; min-width: 68px; text-align: right">
+                <n-text depth="3" class="dm-metric-num" style="font-size: 11px">运行 {{ item.uptimeText }}</n-text>
+                <n-tag size="tiny" :bordered="false" class="dm-metric-num">CPU {{ item.cpuPercent.toFixed(1) }}%</n-tag>
+                <span class="dm-metric-num" style="font-weight: 600; font-size: 12px; min-width: 68px; text-align: right">
                   {{ formatMemMB(item.memoryMb) }}
                 </span>
               </n-space>
             </n-space>
 
             <div
-              style="height: 4px; width: 100%; border-radius: 2px; background: rgba(128,128,128,0.16); margin-top: 5px; overflow: hidden"
+              style="height: 4px; width: 100%; border-radius: 999px; background: var(--dm-border); margin-top: 6px; overflow: hidden"
             >
               <div
                 :style="{

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -21,7 +22,10 @@ type Settings struct {
 	DefaultInstallDir        string      `json:"defaultInstallDir"`
 	DefaultBackupDir         string      `json:"defaultBackupDir"`
 	CloseBehavior            string      `json:"closeBehavior"` // "ask" | "minimize_tray" | "stop_and_quit"
-	Theme                    string      `json:"theme"`         // "auto" | "dark" | "light"
+	Theme                    string      `json:"theme"`        // "auto" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
+	ThemeAccent              string      `json:"themeAccent"`  // optional "#RRGGBB", empty = preset default
+	ThemeRadius              string      `json:"themeRadius"`  // "sharp" | "islands" | "soft"
+	ThemeDensity             string      `json:"themeDensity"` // "compact" | "comfortable"
 	Proxy                    ProxyConfig `json:"proxy"`
 	CatalogSourceURL         string      `json:"catalogSourceUrl"`
 	AutoCheckPortBeforeStart bool        `json:"autoCheckPortBeforeStart"`
@@ -34,7 +38,10 @@ func DefaultSettings() Settings {
 		DefaultInstallDir: "services",
 		DefaultBackupDir:  "backups",
 		CloseBehavior:     "ask",
-		Theme:             "dark",
+		Theme:             "islands-dark",
+		ThemeAccent:       "",
+		ThemeRadius:       "islands",
+		ThemeDensity:      "comfortable",
 		Proxy: ProxyConfig{
 			Mode:      "system",
 			CustomURL: "",
@@ -143,9 +150,28 @@ func sanitizeSettings(appRoot string, in Settings) Settings {
 	}
 
 	switch out.Theme {
-	case "auto", "dark", "light":
+	case "auto", "islands-dark", "islands-light", "islands-darcula",
+		"tokyo-night", "catppuccin-mocha", "catppuccin-latte", "nord", "emerald-dark":
+	case "dark":
+		out.Theme = "islands-dark"
+	case "light":
+		out.Theme = "islands-light"
 	default:
 		out.Theme = def.Theme
+	}
+
+	out.ThemeAccent = sanitizeHexColor(out.ThemeAccent)
+
+	switch out.ThemeRadius {
+	case "sharp", "islands", "soft":
+	default:
+		out.ThemeRadius = def.ThemeRadius
+	}
+
+	switch out.ThemeDensity {
+	case "compact", "comfortable":
+	default:
+		out.ThemeDensity = def.ThemeDensity
 	}
 
 	switch out.Proxy.Mode {
@@ -155,4 +181,19 @@ func sanitizeSettings(appRoot string, in Settings) Settings {
 	}
 
 	return out
+}
+
+func sanitizeHexColor(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) != 7 || s[0] != '#' {
+		return ""
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !isHex {
+			return ""
+		}
+	}
+	return strings.ToUpper(s)
 }

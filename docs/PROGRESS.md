@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v0.5.1`（`P0`、`M0`–`M9` 及服务管理引擎筛选优化）全部里程碑与真机实测均已验收通过！**  
-> **最后更新**：2026-12-06 16:08
+> **当前阶段**：**`v0.6.0`（`P0`、`M0`–`M10` 含 IntelliJ Islands 美化与多主题系统）全部里程碑与真机实测均已验收通过！**  
+> **最后更新**：2026-12-06 16:29
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v0.5.1`（服务管理页「已纳管服务实例」引擎筛选条 + `v0.5.0` 资源监控）已完成测试、编译打包与真机验收。**
-- **当前下一步**：`v0.5.1` 已完成本地归档与便携包导出；可按需求继续规划下一项特性（如定时自动备份与保留份数策略）。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.48 MB`）。
+- **当前状态**：**`v0.6.0`（M10 IntelliJ Islands 美化与多主题切换系统）已完成全量测试、编译打包与真机验收。**
+- **当前下一步**：已完成 `v0.6.0` 本地 Git 标签与绿色便携/源码归档导出；可按需求继续规划下一项特性（如定时自动备份与保留份数策略）。
+- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.49 MB`）。
 
 ---
 
@@ -36,6 +36,7 @@
 | **M7** | 临时终端 PATH 一键切换 | 单实例/服务组前置 `PATH` 环境终端、CMD/PowerShell 双壳、复制 `PATH` 命令 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M8** | 四引擎扩展适配器 | 新增 PostgreSQL / MariaDB / MongoDB / MinIO 适配器、下载安装与全链路协同 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M9** | 轻量化进程资源监控面板 | 纯 Win32 API 采样内存/CPU/时长、可折叠汇总面板与卡片实时徽章 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M10** | Islands 美化与主题切换系统 | IntelliJ Islands 默认主题、8 套热门预设、微调配置与全界面岛屿重构 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 
 ---
 
@@ -161,3 +162,12 @@
 - [x] **M9.2 监控服务层与绑定暴露 (`MetricsService` + `main.go`)**：统计所有托管运行中实例、服务总资源及 DataManager 自进程内存/CPU，清理失效采样状态并注册到 Wails 服务容器
 - [x] **M9.3 前端监控面板与节能策略 (`stores/metrics.ts` + `ServicesView.vue`)**：新增可折叠轻量监控面板（4 项汇总卡 + 按内存占比排行条 + 2s/5s 频率与暂停开关），并在运行中实例卡片显示实时 `CPU · 内存 · 时长` 胶囊标签；窗口隐藏自动暂停采样
 - [x] **M9.4 全量测试、编译与真机验收**：已跑通 `go test -count=1 ./...` 与 `wails3 build`（`13.48 MB`），驾驶员已在真机完成主面板监控看板、卡片指标胶囊及隐藏节能验收
+
+---
+
+## 10. v0.6.0 迭代阶段：M10 IntelliJ Islands 美化与多主题切换系统
+
+- [x] **M10.1 后端主题设置扩展 (`internal/config/settings.go`)**：扩展 `Theme` 合法预设列表并保留 `auto`/`dark`/`light` 兼容，新增 `ThemeAccent`、`ThemeRadius`、`ThemeDensity` 配置及 `storage_test.go` 单测覆盖
+- [x] **M10.2 前端主题引擎与设计令牌 (`frontend/src/themes/`, `styles/theme.css`)**：实现 **IntelliJ Islands Dark / Light / Darcula**、**Tokyo Night**、**Catppuccin Mocha / Latte**、**Nord**、**Emerald Night** 共 8 套预设色板与 `--dm-*` 变量体系，动态生成 Naive UI `GlobalThemeOverrides`
+- [x] **M10.3 Islands 岛屿壳子与多端换肤入口 (`App.vue`, `ThemeGallery.vue`, `SettingsView.vue`)**：重构主窗口画布与浮动岛屿结构、更新侧栏导航/顶栏快捷换肤与设置页主题画廊预览
+- [x] **M10.4 全页面视觉细节联动与真机验收**：已消除硬编码色块，统一日志终端、代码编辑器、状态微光点、细滚动条与 `tabular-nums` 对齐，全量单测与 `wails3 build`（`13.49 MB`）通过，驾驶员已在真机完成默认 Islands 质感、8 套主题联动及外观微调持久化验收

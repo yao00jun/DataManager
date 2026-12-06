@@ -26,6 +26,7 @@ import {
 } from 'naive-ui'
 import {
   CloudDownloadOutline,
+  ColorPaletteOutline,
   FolderOpenOutline,
   MoonOutline,
   PowerOutline,
@@ -35,6 +36,7 @@ import {
   SunnyOutline,
   TerminalOutline,
 } from '@vicons/ionicons5'
+import { NPopover } from 'naive-ui'
 import { Events } from '@wailsio/runtime'
 import type { ProgressEvent } from '../bindings/datamanager/internal/downloader/models'
 import type { LogBatchPayload, RuntimeState } from '../bindings/datamanager/internal/process/models'
@@ -44,6 +46,7 @@ import { useGroupsStore } from './stores/groups'
 import { useInstancesStore } from './stores/instances'
 import { useLogsStore } from './stores/logs'
 import { useSettingsStore } from './stores/settings'
+import ThemeGallery from './components/ThemeGallery.vue'
 import CatalogView from './views/CatalogView.vue'
 import LogsView from './views/LogsView.vue'
 import ServicesView from './views/ServicesView.vue'
@@ -80,20 +83,8 @@ const navTitles: Record<NavKey, string> = {
 }
 
 async function handleToggleQuickTheme() {
-  const cur = settingsStore.current
-  const nextTheme = appStore.effectiveDark ? 'light' : 'dark'
-  if (cur) {
-    await settingsStore.saveSettings({
-      schemaVersion: cur.schemaVersion,
-      defaultInstallDir: cur.defaultInstallDir,
-      defaultBackupDir: cur.defaultBackupDir,
-      closeBehavior: cur.closeBehavior,
-      theme: nextTheme,
-      proxy: cur.proxy,
-      catalogSourceUrl: cur.catalogSourceUrl,
-      autoCheckPortBeforeStart: cur.autoCheckPortBeforeStart,
-    })
-  }
+  const nextTheme = appStore.effectiveDark ? 'islands-light' : 'islands-dark'
+  await settingsStore.patchSettings({ theme: nextTheme })
 }
 
 async function handleStopAll() {
@@ -106,18 +97,8 @@ async function handleStopAll() {
 }
 
 async function handleCloseChoice(action: 'minimize_tray' | 'stop_and_quit') {
-  if (rememberCloseChoice.value && settingsStore.current) {
-    const cur = settingsStore.current
-    await settingsStore.saveSettings({
-      schemaVersion: cur.schemaVersion,
-      defaultInstallDir: cur.defaultInstallDir,
-      defaultBackupDir: cur.defaultBackupDir,
-      closeBehavior: action,
-      theme: cur.theme,
-      proxy: cur.proxy,
-      catalogSourceUrl: cur.catalogSourceUrl,
-      autoCheckPortBeforeStart: cur.autoCheckPortBeforeStart,
-    })
+  if (rememberCloseChoice.value) {
+    await settingsStore.patchSettings({ closeBehavior: action })
   }
   rememberCloseChoice.value = false
   if (action === 'minimize_tray') {
@@ -169,28 +150,34 @@ onMounted(async () => {
 </script>
 
 <template>
-  <n-config-provider :theme="currentTheme" :locale="zhCN" :date-locale="dateZhCN">
+  <n-config-provider
+    :theme="currentTheme"
+    :theme-overrides="appStore.themeBundle.naiveOverrides"
+    :locale="zhCN"
+    :date-locale="dateZhCN"
+  >
     <n-message-provider>
       <n-global-style />
-      <n-layout has-sider style="height: 100vh">
-        <n-layout-sider
-          bordered
-          :width="216"
-          content-style="display: flex; flex-direction: column; height: 100%; padding: 14px 10px; box-sizing: border-box;"
-        >
-          <div style="padding: 6px 10px 16px">
-            <n-space align="center" justify="space-between">
-              <span style="font-size: 16px; font-weight: 700; letter-spacing: 0.3px">DataManager</span>
-              <n-tag size="small" type="success" :bordered="false">绿色版</n-tag>
+      <div class="dm-shell">
+        <aside class="dm-island dm-sider-island">
+          <div style="padding: 4px 8px 14px">
+            <n-space align="center" :size="10">
+              <div class="dm-brand-mark">DM</div>
+              <div style="min-width: 0; flex: 1">
+                <n-space align="center" justify="space-between" :size="4">
+                  <span style="font-size: 15px; font-weight: 700; letter-spacing: 0.2px">DataManager</span>
+                  <n-tag size="tiny" type="success" :bordered="false">绿色版</n-tag>
+                </n-space>
+                <n-text depth="3" style="font-size: 11px; display: block; margin-top: 2px">
+                  6 引擎便携服务管家
+                </n-text>
+              </div>
             </n-space>
-            <n-text depth="3" style="font-size: 12px; display: block; margin-top: 4px">
-              MySQL & Redis 便携管家
-            </n-text>
           </div>
 
           <n-menu v-model:value="appStore.activeNav" :options="menuOptions" style="flex: 1" />
 
-          <n-space vertical :size="8" style="padding: 8px 6px 0">
+          <n-space vertical :size="8" style="padding: 8px 4px 0">
             <n-button block secondary size="small" @click="handleToggleQuickTheme">
               <template #icon>
                 <n-icon>
@@ -198,7 +185,7 @@ onMounted(async () => {
                   <MoonOutline v-else />
                 </n-icon>
               </template>
-              {{ appStore.effectiveDark ? '切换浅色模式' : '切换深色模式' }}
+              {{ appStore.effectiveDark ? '切换 Islands 浅色' : '切换 Islands 深色' }}
             </n-button>
             <n-button block secondary size="small" @click="appStore.hideToTray">
               隐藏到系统托盘
@@ -210,19 +197,16 @@ onMounted(async () => {
               停止服务并退出
             </n-button>
           </n-space>
-        </n-layout-sider>
+        </aside>
 
-        <n-layout content-style="display: flex; flex-direction: column; height: 100vh">
-          <n-layout-header
-            bordered
-            style="height: 54px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0"
-          >
-            <n-space align="center" :size="12">
+        <div class="dm-main-column">
+          <header class="dm-island dm-header-island">
+            <n-space align="center" :size="10">
               <span style="font-size: 15px; font-weight: 600">
                 {{ navTitles[appStore.activeNav] }}
               </span>
               <n-tag size="small" :bordered="false" type="info">
-                {{ appStore.appInfo?.version || '0.1.0-m2' }}
+                v{{ appStore.appInfo?.version || '0.6.0' }}
               </n-tag>
             </n-space>
 
@@ -230,6 +214,7 @@ onMounted(async () => {
               <n-tag
                 size="small"
                 :bordered="false"
+                class="dm-metric-num"
                 :type="instancesStore.runningCount > 0 ? 'success' : 'default'"
               >
                 {{ instancesStore.items.length }} 个实例 · {{ instancesStore.runningCount }} 运行中
@@ -245,6 +230,17 @@ onMounted(async () => {
                 <template #icon><n-icon><StopOutline /></n-icon></template>
                 全部停止
               </n-button>
+              <n-popover trigger="click" placement="bottom-end" style="width: 420px; max-width: 92vw">
+                <template #trigger>
+                  <n-button size="small" secondary>
+                    <template #icon>
+                      <n-icon><ColorPaletteOutline /></n-icon>
+                    </template>
+                    {{ appStore.activePreset.name }}
+                  </n-button>
+                </template>
+                <ThemeGallery compact />
+              </n-popover>
               <n-button size="small" secondary @click="appStore.openDirectory()">
                 <template #icon>
                   <n-icon><FolderOpenOutline /></n-icon>
@@ -252,9 +248,9 @@ onMounted(async () => {
                 打开软件目录
               </n-button>
             </n-space>
-          </n-layout-header>
+          </header>
 
-          <n-layout-content content-style="padding: 20px; overflow-y: auto">
+          <main class="dm-island dm-workspace-island">
             <ServicesView v-if="appStore.activeNav === 'services'" />
 
             <CatalogView v-else-if="appStore.activeNav === 'catalog'" />
@@ -262,9 +258,9 @@ onMounted(async () => {
             <LogsView v-else-if="appStore.activeNav === 'logs'" />
 
             <SettingsView v-else-if="appStore.activeNav === 'settings'" />
-          </n-layout-content>
-        </n-layout>
-      </n-layout>
+          </main>
+        </div>
+      </div>
 
       <n-modal
         v-model:show="appStore.showCloseModal"

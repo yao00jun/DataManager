@@ -103,11 +103,11 @@ async function handleClear() {
 function lineColor(level: string): string {
   switch (level) {
     case 'error':
-      return '#f87171'
+      return 'var(--dm-terminal-error)'
     case 'warn':
-      return '#fbbf24'
+      return 'var(--dm-terminal-warn)'
     default:
-      return '#d1d5db'
+      return 'var(--dm-terminal-text)'
   }
 }
 </script>
@@ -159,7 +159,7 @@ function lineColor(level: string): string {
         v-if="!activeId"
         style="padding: 40px 16px"
       >
-        <n-empty description="请先在“服务管理”中导入 MySQL 或 Redis 实例" />
+        <n-empty description="请先在“服务管理”中导入或安装数据库 / 存储服务实例" />
       </div>
       <div
         v-else-if="activeLines.length === 0"
@@ -170,16 +170,14 @@ function lineColor(level: string): string {
       <div
         v-else
         ref="logBoxRef"
+        class="dm-terminal-panel"
         style="
-          height: calc(100vh - 220px);
+          height: calc(100vh - 250px);
           min-height: 320px;
           overflow-y: auto;
-          background: #141519;
           padding: 12px 14px;
-          font-family: Consolas, 'Cascadia Mono', monospace;
           font-size: 12px;
           line-height: 1.55;
-          border-radius: 6px;
         "
       >
         <div
@@ -187,7 +185,7 @@ function lineColor(level: string): string {
           :key="line.seq"
           style="display: flex; gap: 8px; word-break: break-all"
         >
-          <span style="color: #6b7280; flex-shrink: 0">{{ line.timestamp }}</span>
+          <span style="color: var(--dm-terminal-muted); flex-shrink: 0">{{ line.timestamp }}</span>
           <n-tag
             size="tiny"
             :bordered="false"

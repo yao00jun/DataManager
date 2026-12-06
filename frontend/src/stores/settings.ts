@@ -37,6 +37,27 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  async function patchSettings(patch: Partial<Settings>): Promise<SettingsView | null> {
+    if (!current.value) return null
+    const cur = current.value
+    return saveSettings({
+      schemaVersion: cur.schemaVersion,
+      defaultInstallDir: patch.defaultInstallDir ?? cur.defaultInstallDir,
+      defaultBackupDir: patch.defaultBackupDir ?? cur.defaultBackupDir,
+      closeBehavior: patch.closeBehavior ?? cur.closeBehavior,
+      theme: patch.theme ?? cur.theme,
+      themeAccent: patch.themeAccent !== undefined ? patch.themeAccent : cur.themeAccent,
+      themeRadius: patch.themeRadius ?? cur.themeRadius,
+      themeDensity: patch.themeDensity ?? cur.themeDensity,
+      proxy: patch.proxy ?? cur.proxy,
+      catalogSourceUrl: patch.catalogSourceUrl ?? cur.catalogSourceUrl,
+      autoCheckPortBeforeStart:
+        patch.autoCheckPortBeforeStart !== undefined
+          ? patch.autoCheckPortBeforeStart
+          : cur.autoCheckPortBeforeStart,
+    })
+  }
+
   async function resetSettings(): Promise<SettingsView> {
     saving.value = true
     error.value = ''
@@ -63,6 +84,7 @@ export const useSettingsStore = defineStore('settings', () => {
     error,
     loadSettings,
     saveSettings,
+    patchSettings,
     resetSettings,
     validateDirectory,
   }

@@ -135,7 +135,8 @@ async function handleCancelTask(taskId: string) {
         <div
           v-for="task in catalogStore.taskList"
           :key="task.taskId"
-          style="padding: 10px 12px; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px"
+          class="dm-surface-tile"
+          style="padding: 10px 12px"
         >
           <n-space align="center" justify="space-between" style="margin-bottom: 6px">
             <n-space align="center" :size="8">

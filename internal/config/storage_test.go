@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -169,5 +170,59 @@ func TestValidatePathWarnings(t *testing.T) {
 	}
 	if len(val.Warnings) < 2 {
 		t.Fatalf("expected warnings for space and chinese path, got %v", val.Warnings)
+	}
+}
+
+func TestSettingsThemeSanitizeAndMigration(t *testing.T) {
+	tmpRoot := t.TempDir()
+	paths := AppPaths{
+		AppRoot:            tmpRoot,
+		DataDir:            filepath.Join(tmpRoot, "data"),
+		DownloadsDir:       filepath.Join(tmpRoot, "downloads"),
+		DefaultServicesDir: filepath.Join(tmpRoot, "services"),
+	}
+
+	legacyJSON := `{"schemaVersion":1,"defaultInstallDir":"services","closeBehavior":"ask","theme":"light"}`
+	if err := EnsureDir(paths.DataDir); err != nil {
+		t.Fatalf("EnsureDir failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(paths.DataDir, "settings.json"), []byte(legacyJSON), 0o644); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	store, err := NewSettingsStore(paths)
+	if err != nil {
+		t.Fatalf("NewSettingsStore failed: %v", err)
+	}
+	got := store.Get()
+	if got.Theme != "islands-light" {
+		t.Fatalf("expected legacy light migrated to islands-light, got %q", got.Theme)
+	}
+	if got.ThemeRadius != "islands" || got.ThemeDensity != "comfortable" {
+		t.Fatalf("expected default radius/density populated, got %q / %q", got.ThemeRadius, got.ThemeDensity)
+	}
+
+	got.Theme = "tokyo-night"
+	got.ThemeAccent = "#7aa2f7"
+	got.ThemeRadius = "soft"
+	got.ThemeDensity = "compact"
+	saved, err := store.Save(got)
+	if err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	if saved.Theme != "tokyo-night" || saved.ThemeAccent != "#7AA2F7" || saved.ThemeRadius != "soft" || saved.ThemeDensity != "compact" {
+		t.Fatalf("unexpected saved theme config: %+v", saved)
+	}
+
+	got.Theme = "unknown-skin"
+	got.ThemeAccent = "not-a-color"
+	got.ThemeRadius = "invalid"
+	got.ThemeDensity = "invalid"
+	sanitized, err := store.Save(got)
+	if err != nil {
+		t.Fatalf("Save invalid fallback failed: %v", err)
+	}
+	if sanitized.Theme != "islands-dark" || sanitized.ThemeAccent != "" || sanitized.ThemeRadius != "islands" || sanitized.ThemeDensity != "comfortable" {
+		t.Fatalf("unexpected fallback sanitization: %+v", sanitized)
 	}
 }

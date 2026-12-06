@@ -21,6 +21,7 @@ import {
 import type { PathValidation } from '../../bindings/datamanager/internal/config/models'
 import { useAppStore } from '../stores/app'
 import { useSettingsStore } from '../stores/settings'
+import ThemeGallery from '../components/ThemeGallery.vue'
 
 const message = useMessage()
 const appStore = useAppStore()
@@ -101,12 +102,10 @@ async function handleBrowseBackupDir() {
 
 async function handleSave() {
   try {
-    await settingsStore.saveSettings({
-      schemaVersion: form.schemaVersion,
+    await settingsStore.patchSettings({
       defaultInstallDir: form.defaultInstallDir,
       defaultBackupDir: form.defaultBackupDir,
       closeBehavior: form.closeBehavior,
-      theme: form.theme,
       proxy: {
         mode: form.proxyMode,
         customUrl: form.proxyCustomUrl,
@@ -138,6 +137,13 @@ onMounted(() => {
 
 <template>
   <n-space vertical :size="16">
+    <n-card title="外观主题与桌面质感（IntelliJ Islands）" size="small">
+      <template #header-extra>
+        <n-tag size="tiny" :bordered="false" type="info">实时生效并自动保存</n-tag>
+      </template>
+      <ThemeGallery />
+    </n-card>
+
     <n-card title="存储路径与便携策略" size="small">
       <n-form label-placement="left" label-width="140" size="small">
         <n-form-item label="默认软件安装目录">
@@ -222,14 +228,6 @@ onMounted(() => {
             <n-radio-button value="ask">每次询问我</n-radio-button>
             <n-radio-button value="minimize_tray">最小化到系统托盘</n-radio-button>
             <n-radio-button value="stop_and_quit">退出程序</n-radio-button>
-          </n-radio-group>
-        </n-form-item>
-
-        <n-form-item label="界面外观">
-          <n-radio-group v-model:value="form.theme">
-            <n-radio-button value="auto">跟随系统</n-radio-button>
-            <n-radio-button value="dark">深色</n-radio-button>
-            <n-radio-button value="light">浅色</n-radio-button>
           </n-radio-group>
         </n-form-item>
 

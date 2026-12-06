@@ -2,6 +2,15 @@
 
 所有关于 **DataManager** 绿色便携版的重要功能新增与问题修复均记录在此文件中。
 
+## [v0.6.0] - 2026-12-06
+
+### 新增功能（Added）
+- **IntelliJ IDEA Islands 桌面美化与多主题切换系统（M10）**：
+  - 默认主皮肤升级为 **IntelliJ IDEA Islands Dark**：外层窗口画布与浮动圆角岛屿（左侧边栏、顶栏、工作区卡片）形成清晰层次，搭配 1px 半透明细描边、细滚动条与 `tabular-nums` 等宽数字对齐；
+  - 内置 8 套开箱即用的热门开发者主题预设：**Islands Dark**、**Islands Light**、**Islands Darcula**、**Tokyo Night**、**Catppuccin Mocha**、**Catppuccin Latte**、**Nord 极地** 与 **Emerald Night**，保留 `auto` 跟随系统切换并无损兼容旧版 `"dark"` / `"light"` 配置；
+  - 新增 **顶栏快捷换肤气泡** 与 **设置中心可视化主题画廊**，支持自定义主强调色（预设色板 + 任意取色器）、圆角风格（锐利 / 岛屿 / 柔和）与界面密度（紧凑 / 舒适），所有外观设置实时生效并持久化至 `data/settings.json`；
+  - 日志终端、CodeMirror 配置编辑器、实例状态微光点与资源监控卡片全部接入 `--dm-*` 设计令牌，彻底消除深浅主题切换穿帮。
+
 ## [v0.5.1] - 2026-12-06
 
 ### 体验优化（Improved）
