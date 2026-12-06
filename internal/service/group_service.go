@@ -41,6 +41,7 @@ type SaveGroupRequest struct {
 	WorkDir       string   `json:"workDir"`
 	InstanceIDs   []string `json:"instanceIds"`
 	StopConflicts bool     `json:"stopConflicts"`
+	AutoStart     bool     `json:"autoStart"`
 }
 
 // GroupBatchResult summarizes what happened when starting or stopping a group.
@@ -114,6 +115,7 @@ func (s *GroupService) SaveGroup(req SaveGroupRequest) (ServiceGroupView, error)
 		WorkDir:       strings.TrimSpace(req.WorkDir),
 		InstanceIDs:   req.InstanceIDs,
 		StopConflicts: req.StopConflicts,
+		AutoStart:     req.AutoStart,
 		CreatedAt:     createdAt,
 	})
 	if err != nil {
@@ -134,6 +136,18 @@ func (s *GroupService) DeleteGroup(id string) error {
 		s.onListChanged()
 	}
 	return nil
+}
+
+// AutoStartGroups starts all project service groups marked with AutoStart=true on app launch.
+func AutoStartGroups(s *GroupService) {
+	if s == nil || s.store == nil {
+		return
+	}
+	for _, g := range s.store.List() {
+		if g.AutoStart {
+			_, _ = s.StartGroup(g.ID)
+		}
+	}
 }
 
 // StartGroup starts all members of a group in order, optionally stopping conflicting managed instances first.

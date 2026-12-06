@@ -25,7 +25,7 @@ export interface AppInfo {
 }
 
 /**
- * BackupRecord describes a generated or discovered SQL / RDB backup file.
+ * BackupRecord describes a generated or discovered SQL / RDB / Zip backup file.
  */
 export interface BackupRecord {
     "fileName": string;
@@ -34,7 +34,7 @@ export interface BackupRecord {
     "modTime": string;
 
     /**
-     * "sql" | "sql.gz" | "rdb"
+     * "sql" | "sql.gz" | "rdb" | "zip"
      */
     "kind": string;
 }
@@ -69,6 +69,36 @@ export interface CatalogItemView {
 }
 
 /**
+ * CloneInstanceRequest configures cloning an existing managed instance.
+ */
+export interface CloneInstanceRequest {
+    "sourceInstanceId": string;
+    "newName": string;
+    "newPort": number;
+    "withData": boolean;
+    "targetParentDir": string;
+}
+
+/**
+ * CreateDatabaseRequest defines inputs for creating a database on a running SQL instance.
+ */
+export interface CreateDatabaseRequest {
+    "instanceId": string;
+    "dbName": string;
+    "charset": string;
+    "password": string;
+}
+
+/**
+ * DropDatabaseRequest defines inputs for dropping a non-system database.
+ */
+export interface DropDatabaseRequest {
+    "instanceId": string;
+    "dbName": string;
+    "password": string;
+}
+
+/**
  * EnvTerminalInfo describes the resolved tool paths and ready-to-paste shell snippets for an instance or group.
  */
 export interface EnvTerminalInfo {
@@ -89,6 +119,16 @@ export interface ExportMySQLRequest {
     "compressGzip": boolean;
     "password": string;
     "outputDir": string;
+}
+
+/**
+ * ExternalClientLaunchResult summarizes opening an external desktop client for a service instance.
+ */
+export interface ExternalClientLaunchResult {
+    "clientName": string;
+    "usedArgs": boolean;
+    "clipboardText": string;
+    "message": string;
 }
 
 /**
@@ -191,6 +231,19 @@ export interface InstanceMetrics {
 }
 
 /**
+ * InstanceSnapshot describes a saved baseline DataDir snapshot for quick rollback.
+ */
+export interface InstanceSnapshot {
+    "id": string;
+    "instanceId": string;
+    "label": string;
+    "fileName": string;
+    "filePath": string;
+    "sizeBytes": number;
+    "createdAt": string;
+}
+
+/**
  * MetricsSnapshot summarizes host, DataManager self, and all running service metrics.
  */
 export interface MetricsSnapshot {
@@ -205,6 +258,29 @@ export interface MetricsSnapshot {
     "totalServicesCpuPercent": number;
     "runningCount": number;
     "instances": InstanceMetrics[] | null;
+}
+
+/**
+ * MirrorProbeResult describes reachability and latency of a catalog item's download source.
+ */
+export interface MirrorProbeResult {
+    "catalogId": string;
+    "displayName": string;
+    "engine": string;
+    "url": string;
+    "reachable": boolean;
+    "latencyMs": number;
+    "statusCode": number;
+    "error": string;
+}
+
+/**
+ * ResetPasswordRequest defines inputs for resetting an instance's admin password.
+ */
+export interface ResetPasswordRequest {
+    "instanceId": string;
+    "oldPassword": string;
+    "newPassword": string;
 }
 
 /**
@@ -227,6 +303,7 @@ export interface SaveGroupRequest {
     "workDir": string;
     "instanceIds": string[] | null;
     "stopConflicts": boolean;
+    "autoStart": boolean;
 }
 
 /**
@@ -239,6 +316,7 @@ export interface ServiceGroupView {
     "workDir": string;
     "instanceIds": string[] | null;
     "stopConflicts": boolean;
+    "autoStart"?: boolean;
     "createdAt": string;
     "resolvedWorkDir": string;
     "members": GroupMemberView[] | null;
@@ -279,6 +357,7 @@ export interface SettingsView {
      * "compact" | "comfortable"
      */
     "themeDensity": string;
+    "externalClients"?: { [_ in string]?: string } | null;
     "proxy": config$0.ProxyConfig;
     "catalogSourceUrl": string;
     "autoCheckPortBeforeStart": boolean;

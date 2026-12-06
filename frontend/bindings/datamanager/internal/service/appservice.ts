@@ -73,3 +73,10 @@ export function SelectBackupFile(title: string, defaultDir: string): $Cancellabl
 export function SelectDirectory(title: string, defaultDir: string): $CancellablePromise<string> {
     return $Call.ByID(3648997313, title, defaultDir);
 }
+
+/**
+ * SelectExecutableFile opens a native OS file picker for choosing external .exe tools.
+ */
+export function SelectExecutableFile(title: string, defaultDir: string): $CancellablePromise<string> {
+    return $Call.ByID(1134389908, title, defaultDir);
+}

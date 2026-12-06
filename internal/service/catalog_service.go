@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,6 +81,83 @@ func NewCatalogService(
 		emitProgFn:    emitProgFn,
 		tasks:         make(map[string]*activeInstallTask),
 	}
+}
+
+// MirrorProbeResult describes reachability and latency of a catalog item's download source.
+type MirrorProbeResult struct {
+	CatalogID   string `json:"catalogId"`
+	DisplayName string `json:"displayName"`
+	Engine      string `json:"engine"`
+	URL         string `json:"url"`
+	Reachable   bool   `json:"reachable"`
+	LatencyMs   int64  `json:"latencyMs"`
+	StatusCode  int    `json:"statusCode"`
+	Error       string `json:"error"`
+}
+
+// ProbeCatalogMirrors concurrently measures HEAD reachability and latency across catalog entries.
+func (s *CatalogService) ProbeCatalogMirrors() []MirrorProbeResult {
+	items := s.catalogStore.List()
+	results := make([]MirrorProbeResult, len(items))
+	var clientTimeout = 4 * time.Second
+	var proxyCfg config.ProxyConfig
+	if s.settingsStore != nil {
+		proxyCfg = s.settingsStore.Get().Proxy
+	}
+	client := downloader.NewHTTPClient(proxyCfg, clientTimeout)
+
+	var wg sync.WaitGroup
+	for i, item := range items {
+		wg.Add(1)
+		go func(idx int, it catalog.Item) {
+			defer wg.Done()
+			res := MirrorProbeResult{
+				CatalogID:   it.ID,
+				DisplayName: it.DisplayName,
+				Engine:      it.Engine,
+			}
+			if len(it.URLs) == 0 {
+				res.Error = "未配置源地址"
+				results[idx] = res
+				return
+			}
+
+			var lastErr string
+			for _, rawURL := range it.URLs {
+				res.URL = rawURL
+				ctx, cancel := context.WithTimeout(context.Background(), clientTimeout)
+				req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
+				if err != nil {
+					cancel()
+					lastErr = err.Error()
+					continue
+				}
+				req.Header.Set("User-Agent", "DataManager-MirrorProbe/1.0")
+				start := time.Now()
+				resp, err := client.Do(req)
+				elapsed := time.Since(start).Milliseconds()
+				cancel()
+				if err != nil {
+					lastErr = err.Error()
+					continue
+				}
+				_ = resp.Body.Close()
+				res.StatusCode = resp.StatusCode
+				res.LatencyMs = elapsed
+				if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+					res.Reachable = true
+					res.Error = ""
+					results[idx] = res
+					return
+				}
+				lastErr = fmt.Sprintf("HTTP %d", resp.StatusCode)
+			}
+			res.Error = lastErr
+			results[idx] = res
+		}(i, item)
+	}
+	wg.Wait()
+	return results
 }
 
 // ListCatalog returns all catalog items annotated with current installed counts.

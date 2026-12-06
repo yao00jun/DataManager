@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, type Component } from 'vue'
+import { computed, h, onMounted, onUnmounted, ref, type Component } from 'vue'
 import {
   NAlert,
   NButton,
@@ -30,6 +30,7 @@ import {
   FolderOpenOutline,
   MoonOutline,
   PowerOutline,
+  SearchOutline,
   ServerOutline,
   SettingsOutline,
   StopOutline,
@@ -47,6 +48,7 @@ import { useInstancesStore } from './stores/instances'
 import { useLogsStore } from './stores/logs'
 import { useSettingsStore } from './stores/settings'
 import ThemeGallery from './components/ThemeGallery.vue'
+import CommandPaletteModal from './components/CommandPaletteModal.vue'
 import CatalogView from './views/CatalogView.vue'
 import LogsView from './views/LogsView.vue'
 import ServicesView from './views/ServicesView.vue'
@@ -108,7 +110,15 @@ async function handleCloseChoice(action: 'minimize_tray' | 'stop_and_quit') {
   }
 }
 
+function handleGlobalKeydown(ev: KeyboardEvent) {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+    ev.preventDefault()
+    appStore.showCommandPalette = !appStore.showCommandPalette
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeydown)
   const media = window.matchMedia('(prefers-color-scheme: dark)')
   media.addEventListener('change', (ev) => {
     appStore.systemPrefersDark = ev.matches
@@ -146,6 +156,10 @@ onMounted(async () => {
       catalogStore.applyProgress(ev.data)
     }
   })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 
@@ -206,7 +220,7 @@ onMounted(async () => {
                 {{ navTitles[appStore.activeNav] }}
               </span>
               <n-tag size="small" :bordered="false" type="info">
-                v{{ appStore.appInfo?.version || '0.6.0' }}
+                v{{ appStore.appInfo?.version || '1.0.0' }}
               </n-tag>
             </n-space>
 
@@ -229,6 +243,10 @@ onMounted(async () => {
               >
                 <template #icon><n-icon><StopOutline /></n-icon></template>
                 全部停止
+              </n-button>
+              <n-button size="small" secondary @click="appStore.showCommandPalette = true">
+                <template #icon><n-icon><SearchOutline /></n-icon></template>
+                快捷命令 Ctrl+K
               </n-button>
               <n-popover trigger="click" placement="bottom-end" style="width: 420px; max-width: 92vw">
                 <template #trigger>
@@ -261,6 +279,8 @@ onMounted(async () => {
           </main>
         </div>
       </div>
+
+      <CommandPaletteModal v-model:show="appStore.showCommandPalette" />
 
       <n-modal
         v-model:show="appStore.showCloseModal"

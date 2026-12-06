@@ -43,5 +43,10 @@ export function isSQLEngine(engine: string): boolean {
 }
 
 export function supportsBackup(engine: string): boolean {
-  return isSQLEngine(engine) || engine === 'redis'
+  return (
+    isSQLEngine(engine) ||
+    engine === 'redis' ||
+    engine === 'mongodb' ||
+    engine === 'minio'
+  )
 }

@@ -44,6 +44,7 @@ const form = reactive({
   workDir: '',
   instanceIds: [] as string[],
   stopConflicts: true,
+  autoStart: false,
 })
 
 watch(
@@ -57,6 +58,7 @@ watch(
       form.workDir = grp.workDir ?? ''
       form.instanceIds = [...(grp.instanceIds ?? [])]
       form.stopConflicts = grp.stopConflicts
+      form.autoStart = Boolean(grp.autoStart)
     } else {
       form.id = ''
       form.name = ''
@@ -64,6 +66,7 @@ watch(
       form.workDir = ''
       form.instanceIds = []
       form.stopConflicts = true
+      form.autoStart = false
     }
   }
 )
@@ -119,6 +122,7 @@ async function handleSave() {
       workDir: form.workDir,
       instanceIds: form.instanceIds,
       stopConflicts: form.stopConflicts,
+      autoStart: form.autoStart,
     })
     message.success('服务组已保存')
     emit('update:show', false)
@@ -164,6 +168,15 @@ async function handleSave() {
           <n-switch v-model:value="form.stopConflicts" />
           <n-text depth="3" style="font-size: 12px">
             启动本组前，自动优雅停止占用相同端口的其它托管实例（适合 5.7/8.4 共用 3306 切换）
+          </n-text>
+        </n-space>
+      </n-form-item>
+
+      <n-form-item label="打开软件自动拉起">
+        <n-space align="center">
+          <n-switch v-model:value="form.autoStart" />
+          <n-text depth="3" style="font-size: 12px">
+            每次启动 DataManager 主程序时，自动按序启动本组全部成员实例
           </n-text>
         </n-space>
       </n-form-item>

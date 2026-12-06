@@ -40,6 +40,13 @@ export function ListTasks(): $CancellablePromise<downloader$0.ProgressEvent[] | 
 }
 
 /**
+ * ProbeCatalogMirrors concurrently measures HEAD reachability and latency across catalog entries.
+ */
+export function ProbeCatalogMirrors(): $CancellablePromise<$models.MirrorProbeResult[] | null> {
+    return $Call.ByID(3985664769);
+}
+
+/**
  * RefreshCatalog reloads the catalog from remote URL (if configured) or embedded defaults.
  */
 export function RefreshCatalog(): $CancellablePromise<$models.CatalogItemView[] | null> {

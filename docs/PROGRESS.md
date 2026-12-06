@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v0.6.0`（`P0`、`M0`–`M10` 含 IntelliJ Islands 美化与多主题系统）全部里程碑与真机实测均已验收通过！**  
-> **最后更新**：2026-12-06 16:29
+> **当前阶段**：**`v1.0.0`（`P0`、`M0`–`M15` 全部里程碑与真机实测均已验收通过！）**  
+> **最后更新**：2026-12-06 23:14
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：**`v0.6.0`（M10 IntelliJ Islands 美化与多主题切换系统）已完成全量测试、编译打包与真机验收。**
-- **当前下一步**：已完成 `v0.6.0` 本地 Git 标签与绿色便携/源码归档导出；可按需求继续规划下一项特性（如定时自动备份与保留份数策略）。
-- **已核查最终测试基线**：`go test -count=1 ./...` 全部 7 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`13.49 MB`）。
+- **当前状态**：**`v1.0.0`（含 M11–M15 五大演进功能）已完成全量测试、编译打包与真机验收。**
+- **当前下一步**：已完成 `v1.0.0` 本地 Git 标签与绿色便携/源码归档导出；可随时继续按新想法持续迭代。
+- **已核查最终测试基线**：`go test -count=1 ./...` 全部 8 个 Go 包通过、`wails3 build` 产出 `bin/datamanager.exe`（`14.50 MB`）。
 
 ---
 
@@ -37,6 +37,11 @@
 | **M8** | 四引擎扩展适配器 | 新增 PostgreSQL / MariaDB / MongoDB / MinIO 适配器、下载安装与全链路协同 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M9** | 轻量化进程资源监控面板 | 纯 Win32 API 采样内存/CPU/时长、可折叠汇总面板与卡片实时徽章 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M10** | Islands 美化与主题切换系统 | IntelliJ Islands 默认主题、8 套热门预设、微调配置与全界面岛屿重构 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M11** | 凭证控制、轻量建库与 `.env` 导出 | 一键重置密码、MySQL/MariaDB/PG 建删库、URI/JDBC/`.env` 多格式连接导出 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M12** | 定时自动备份与全引擎快照 | 定时/停前备份策略、保留份数清理、MongoDB/MinIO 快照补齐 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M13** | 实例快速克隆与数据基线快照 | 一键克隆配置/数据端口顺延、DataDir 基线打点与一键回滚 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M14** | `Ctrl+K` 命令面板与外部直连 | 键盘命令中心、常见桌面数据库客户端探测与直连打开 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
+| **M15** | 轻量 CLI、自拉起与源测速 | `cli` 命令行控制、启动自动拉起服务组、软件仓库镜像延迟测速 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 
 ---
 
@@ -171,3 +176,33 @@
 - [x] **M10.2 前端主题引擎与设计令牌 (`frontend/src/themes/`, `styles/theme.css`)**：实现 **IntelliJ Islands Dark / Light / Darcula**、**Tokyo Night**、**Catppuccin Mocha / Latte**、**Nord**、**Emerald Night** 共 8 套预设色板与 `--dm-*` 变量体系，动态生成 Naive UI `GlobalThemeOverrides`
 - [x] **M10.3 Islands 岛屿壳子与多端换肤入口 (`App.vue`, `ThemeGallery.vue`, `SettingsView.vue`)**：重构主窗口画布与浮动岛屿结构、更新侧栏导航/顶栏快捷换肤与设置页主题画廊预览
 - [x] **M10.4 全页面视觉细节联动与真机验收**：已消除硬编码色块，统一日志终端、代码编辑器、状态微光点、细滚动条与 `tabular-nums` 对齐，全量单测与 `wails3 build`（`13.49 MB`）通过，驾驶员已在真机完成默认 Islands 质感、8 套主题联动及外观微调持久化验收
+
+---
+
+## 11. 后续演进任务清单（M11–M15）
+
+### M11（v0.7.0）：实例凭证控制、轻量建库与 `.env`/URI 多格式导出
+- [x] **M11.1 一键重置管理员密码**：已实现 MySQL/MariaDB、PostgreSQL、Redis、MinIO 管理员密码重置（含离线安全模式）、实例凭据同步与 `db_ops_test.go` 单测
+- [x] **M11.2 轻量建库 / 删库面板**：已实现 MySQL/MariaDB/PostgreSQL 创建数据库（字符集可选）及系统库保护删除
+- [x] **M11.3 多格式连接串与 `.env` 导出**：已实现单实例 URI / JDBC / `.env` 生成及项目服务组一键导出 `.env.local`
+- [x] **M11.4 前端面板接入与真机验收**：`ConnectManageModal.vue`、服务组 `.env` 按钮与单测/`wails3 build` 通过，驾驶员已真机验收通过
+
+### M12（v0.8.0）：定时自动备份、保留份数与 6 引擎快照兜底
+- [x] **M12.1 定时备份策略与调度器**：已实现 `backup_policies.json`、后台定时/停前钩子与超 `maxKeep` 自动裁剪
+- [x] **M12.2 补齐 MongoDB 与 MinIO 快照**：已实现 `snapshot_zip.go` 与 MongoDB/MinIO 数据归档及安全还原，全引擎接入备份抽屉
+- [x] **M12.3 前端定时策略 UI 与真机验收**：`BackupDrawer.vue` 定时策略表单与单测/`wails3 build` 通过，驾驶员已真机验收通过
+
+### M13（v0.9.0）：实例快速克隆与数据基线快照回滚
+- [x] **M13.1 实例克隆 (`CloneInstance`)**：已实现空配置/全数据克隆、端口自动避让分配与目录复制
+- [x] **M13.2 数据基线快照与安全回滚**：已实现 `snapshots.json` 索引、快照创建/列表与原子回滚
+- [x] **M13.3 前端克隆与快照真机验收**：`CloneSnapshotModal.vue`、卡片入口与单测/`wails3 build` 通过，驾驶员已真机验收通过
+
+### M14（v0.10.0）：`Ctrl+K` 全局命令面板与外部常用客户端直连
+- [x] **M14.1 外部桌面客户端探测与直连**：已实现 DBeaver/HeidiSQL/Navicat/DataGrip/RedisInsight/ARDM/Compass 探测、路径绑定与启动传参
+- [x] **M14.2 全局 `Ctrl+K` 命令面板**：已实现 `CommandPaletteModal.vue` 键盘模糊搜索与快速执行启停/日志/换肤/连接复制
+- [x] **M14.3 设置入口与真机验收**：设置页客户端绑定与卡片菜单单测/`wails3 build` 通过，驾驶员已真机验收通过
+
+### M15（v1.0.0）：轻量命令行 `dmctl`、启动自拉起与仓库源测速增强
+- [x] **M15.1 轻量 CLI 子命令模式**：已实现 `internal/cli` 与本地认证控制桥，支持 `datamanager.exe cli <status|start|stop|up|down|env|backup>`
+- [x] **M15.2 启动软件自动拉起服务组**：已实现 `ServiceGroup.AutoStart` 与启动自拉起编排及弹窗开关
+- [x] **M15.3 仓库镜像测速与真机验收**：已实现 `ProbeCatalogMirrors` 并发测速与延迟标签；全量 8 包单测与 `wails3 build` 通过，驾驶员已真机验收通过

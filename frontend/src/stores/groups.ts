@@ -71,6 +71,10 @@ export const useGroupsStore = defineStore('groups', () => {
     return GroupService.GetGroupEnvTerminalInfo(id)
   }
 
+  async function buildGroupEnvSnippet(id: string): Promise<string> {
+    return GroupService.BuildGroupEnvSnippet(id)
+  }
+
   return {
     items,
     loading,
@@ -83,5 +87,6 @@ export const useGroupsStore = defineStore('groups', () => {
     stopGroup,
     openEnvTerminal,
     getEnvTerminalInfo,
+    buildGroupEnvSnippet,
   }
 })

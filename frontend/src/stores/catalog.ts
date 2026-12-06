@@ -6,14 +6,17 @@ import type {
   CatalogItemView,
   InstallPackageRequest,
   InstallPathSuggestion,
+  MirrorProbeResult,
 } from '../../bindings/datamanager/internal/service/models'
 import { useInstancesStore } from './instances'
 
 export const useCatalogStore = defineStore('catalog', () => {
   const items = ref<CatalogItemView[]>([])
   const tasks = ref<Record<string, ProgressEvent>>({})
+  const mirrorProbes = ref<Record<string, MirrorProbeResult>>({})
   const loading = ref(false)
   const refreshing = ref(false)
+  const probingMirrors = ref(false)
   const error = ref('')
 
   const taskList = computed(() =>
@@ -90,13 +93,30 @@ export const useCatalogStore = defineStore('catalog', () => {
     delete tasks.value[taskId]
   }
 
+  async function probeMirrors(): Promise<MirrorProbeResult[]> {
+    probingMirrors.value = true
+    try {
+      const list = await CatalogService.ProbeCatalogMirrors()
+      const nextMap: Record<string, MirrorProbeResult> = {}
+      for (const item of list ?? []) {
+        nextMap[item.catalogId] = item
+      }
+      mirrorProbes.value = nextMap
+      return list ?? []
+    } finally {
+      probingMirrors.value = false
+    }
+  }
+
   return {
     items,
     tasks,
     taskList,
     activeTaskCount,
+    mirrorProbes,
     loading,
     refreshing,
+    probingMirrors,
     error,
     loadCatalog,
     refreshCatalog,
@@ -105,5 +125,6 @@ export const useCatalogStore = defineStore('catalog', () => {
     cancelInstall,
     applyProgress,
     dismissTask,
+    probeMirrors,
   }
 })

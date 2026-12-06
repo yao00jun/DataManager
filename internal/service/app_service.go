@@ -119,6 +119,34 @@ func (s *AppService) SelectBackupFile(title string, defaultDir string) (string, 
 	return dialog.PromptForSingleSelection()
 }
 
+// SelectExecutableFile opens a native OS file picker for choosing external .exe tools.
+func (s *AppService) SelectExecutableFile(title string, defaultDir string) (string, error) {
+	if s.controller == nil || s.controller.app == nil {
+		return "", fmt.Errorf("application runtime not ready")
+	}
+	if title == "" {
+		title = "选择客户端程序 (.exe)"
+	}
+
+	dialog := s.controller.app.Dialog.OpenFile().
+		SetTitle(title).
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		AddFilter("可执行程序 (*.exe)", "*.exe").
+		AddFilter("全部文件 (*.*)", "*.*")
+
+	if s.controller.mainWindow != nil {
+		dialog.AttachToWindow(s.controller.mainWindow)
+	}
+	if defaultDir != "" {
+		cleaned := filepath.Clean(defaultDir)
+		if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
+			dialog.SetDirectory(cleaned)
+		}
+	}
+	return dialog.PromptForSingleSelection()
+}
+
 // OpenDirectory opens the given directory in Windows File Explorer.
 func (s *AppService) OpenDirectory(dirPath string) error {
 	if dirPath == "" {

@@ -20,6 +20,7 @@ export const useAppStore = defineStore('app', () => {
   const loadingInfo = ref(false)
   const infoError = ref('')
   const showCloseModal = ref(false)
+  const showCommandPalette = ref(false)
   const systemPrefersDark = ref(
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
   )
@@ -86,6 +87,10 @@ export const useAppStore = defineStore('app', () => {
     )
   }
 
+  async function pickExecutableFile(title: string, defaultDir = '') {
+    return AppService.SelectExecutableFile(title, defaultDir)
+  }
+
   async function openDirectory(path?: string) {
     await AppService.OpenDirectory(path ?? appInfo.value?.appRoot ?? '')
   }
@@ -121,6 +126,7 @@ export const useAppStore = defineStore('app', () => {
     loadingInfo,
     infoError,
     showCloseModal,
+    showCommandPalette,
     systemPrefersDark,
     themeSetting,
     activePreset,
@@ -129,6 +135,7 @@ export const useAppStore = defineStore('app', () => {
     loadAppInfo,
     pickDirectory,
     pickBackupFile,
+    pickExecutableFile,
     openDirectory,
     hideToTray,
     quitApp,

@@ -15,6 +15,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * BuildGroupEnvSnippet generates a combined .env.local snippet for all members in a project service group.
+ */
+export function BuildGroupEnvSnippet(groupID: string): $CancellablePromise<string> {
+    return $Call.ByID(103920813, groupID);
+}
+
+/**
  * DeleteGroup removes a service group without deleting any underlying instances.
  */
 export function DeleteGroup(id: string): $CancellablePromise<void> {

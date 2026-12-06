@@ -338,6 +338,23 @@ type ServiceAdapter interface {
   - **CodeMirror 与终端日志联动**：日志视图改用 `--dm-terminal-*` 令牌；`CodeEditor.vue` 根据当前激活皮肤明暗与背景变量重构 `EditorView.theme(...)`，浅色主题使用柔和浅底语法高亮、深色主题自动匹配暗色背景，消除白底突兀黑框或暗底看不清问题。
   - **Islands 空间结构**：`App.vue` 外层采用 `--dm-canvas-bg` 画布配合 `padding / gap` 间距把左侧边栏、顶部工具条与主内容工作区塑造成圆角独立岛屿（`.dm-island`），辅以极细滚动条与 `tabular-nums` 等宽数字样式。
 
+### 5.13 后续五大阶段核心架构设计（M11–M15）
+- **M11 凭证与建库管理 (`internal/service/db_ops.go` + `ServiceInstance`)**：
+  - `ServiceInstance` 与请求模型支持管理默认登录用户名/密码元信息（本地开发用途明文或掩码展示），`ResetInstancePassword` 按引擎分发安全改密（MySQL/MariaDB 离线 `--init-file` + 临时进程改密或在线 SQL；PostgreSQL 通过 `pg_hba.conf` 本地 `trust` 重载执行 `ALTER USER` 后恢复；Redis 写 `requirepass` + 热更新 `CONFIG SET`；MinIO 更新 `minio.env`）。
+  - `ListDatabases` / `CreateDatabase` / `DropDatabase` 统一扩展至 MySQL、MariaDB、PostgreSQL，内置系统库只读保护白名单；`BuildConnectionSnippets` 生成 URI / JDBC / `.env` 与服务组聚合 `.env.local`。
+- **M12 定时备份调度与全引擎快照 (`internal/config/backup_policy.go` + `internal/service/backup_scheduler.go`)**：
+  - `backup_policies.json` 保存实例级 `enabled`、`intervalHours`、`backupOnStop`、`maxKeep`；`BackupScheduler` 后台轻量 Ticker 每分钟检查到期策略并触发异步备份，同时按修改时间倒序裁剪超出 `maxKeep` 的旧归档。
+  - 扩展 `adapter/backup.go` 与 `BackupService` 支持 MongoDB 与 MinIO 数据目录隔离 `.zip` 快照（支持停机冷备/安全还原，统一归档至 `backups/<engine>-<version>/`）。
+- **M13 实例快速克隆与基线快照 (`internal/service/snapshot_service.go`)**：
+  - `CloneInstance` 支持 `withData` 开关：创建新实例目录、复制配置文件并重写端口/数据目录/日志路径、`FindAvailablePort` 自动避让占用端口。
+  - `Snapshots` 存放于 `backups/<instance>/snapshots/`（或 `snapshots/<instanceId>/`），回滚前强制停止实例并备份现场 `.pre-rollback` 后再原子替换目录内容。
+- **M14 `Ctrl+K` 命令面板与外部客户端桥接 (`CommandPaletteModal.vue` + `internal/winutil/clients.go`)**：
+  - `DetectExternalClients` 扫描常见 Program Files / AppData / Scoop 路径并写入 `Settings.ExternalClients`；`OpenInExternalClient` 按对应工具 CLI 传参拉起或自动注入连接串剪贴板。
+  - 前端全局监听 `Ctrl+K` / `Cmd+K` 唤醒模糊检索命令面板。
+- **M15 轻量 CLI、自拉起与源测速 (`internal/cli/runner.go` + `Settings.AutoStartGroups`)**：
+  - `main.go` 启动入口最优先检查 `os.Args` 是否以 `cli` / `ctl` 开头，若匹配则绕过 GUI 窗口直接初始化底层 Stores/Adapters（或向运行中的实例通过本地控制端点转发）执行子命令并输出结构化结果。
+  - `CatalogService.ProbeCatalogMirrors` 并发执行 `HEAD` 耗时探测，返回延迟毫秒数供前端排序高亮。
+
 ---
 
 ## 6. 建议代码仓库结构
@@ -393,6 +410,11 @@ e:\WorkSpace\DataManager\
 | **M8：四引擎扩展适配器** | 新增 `MariaDB`、`PostgreSQL`、`MongoDB`、`MinIO` 适配器、仓库包清单（含单 `.exe` 下载支持）、表单/YAML/env 配置与导入识别 | 四引擎均可下载/本地导入、编辑配置、安全启停、加入服务组与切换环境终端（MariaDB/PostgreSQL 同步支持 SQL 备份还原） |
 | **M9：轻量化进程资源监控面板** | 基于纯 Go Win32 API 采样内存/CPU/时长，提供主面板资源汇总条与实例实时指标徽章，隐藏/切换时自动节能 | 主面板实时展示各服务内存/CPU/运行时长、自进程占用与整机内存；隐藏托盘无轮询浪费 |
 | **M10：Islands 美化与主题切换系统** | 落地 IntelliJ IDEA Islands 默认视觉、8 套热门主题预设、强调色/圆角/密度微调及全页面令牌化 | 默认呈现清晰岛屿层次；可一键或画廊切换 8 套深/浅皮肤，配置持久化且 CodeMirror/日志/卡片全联动 |
+| **M11：凭证控制、轻量建库与 `.env` 导出** | 实现密码安全重置、MySQL/MariaDB/PG 轻量建删库与 URI/JDBC/`.env` 多格式连接导出 | 一键改密后凭新密码连接成功；可在 UI 直接建删测试库；单实例及服务组 `.env` 导出准确 |
+| **M12：定时自动备份与全引擎快照** | 实现 `BackupPolicy` 定时/停前备份、旧备份裁剪与 MongoDB/MinIO 快照补齐 | 到期或停前自动产生产物，超份数旧文件自动淘汰，6 引擎均可备份还原 |
+| **M13：实例快速克隆与数据基线快照** | 支持带/不带数据克隆实例改端口、以及 DataDir 基线快照打点与一键回滚 | 3 秒克隆可独立启动的副实例；数据改乱后可一键回滚回指定快照 |
+| **M14：`Ctrl+K` 命令面板与外部工具直连** | 全局键盘命令中心、常见桌面客户端（DBeaver/Navicat/RedisInsight 等）探测与直连 | 按 `Ctrl+K` 键盘闭环启停与切页；可直拉本机数据库桌面客户端 |
+| **M15：轻量 CLI、自拉起与仓库测速** | 增加 `cli` 子命令模式、开机/启动软件自动拉起服务组、仓库镜像延迟测速 | 命令行执行启停与查状态正常；启动软件自动拉起预设服务组；源站延迟可见 |
 
 ---
 

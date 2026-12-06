@@ -12,3 +12,22 @@ export interface EnvCheckResult {
     "webView2Ok": boolean;
     "webView2Version": string;
 }
+
+/**
+ * ExternalClientInfo describes an external desktop database/cache GUI tool detected or configured on Windows.
+ */
+export interface ExternalClientInfo {
+    "id": string;
+    "name": string;
+
+    /**
+     * "sql" | "redis" | "mongo"
+     */
+    "category": string;
+    "engines": string[] | null;
+    "detectedPath": string;
+    "configuredPath": string;
+    "effectivePath": string;
+    "available": boolean;
+    "supportsConnArg": boolean;
+}

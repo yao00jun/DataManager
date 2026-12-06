@@ -13,19 +13,21 @@ const CurrentInstancesSchemaVersion = 1
 
 // ServiceInstance represents a persisted MySQL or Redis installation entry.
 type ServiceInstance struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Engine      string `json:"engine"` // "mysql" | "redis"
-	Version     string `json:"version"`
-	Source      string `json:"source"` // "downloaded" | "imported"
-	InstallPath string `json:"installPath"`
-	DataPath    string `json:"dataPath"`
-	ConfigPath  string `json:"configPath"`
-	LogPath     string `json:"logPath"`
-	Port        int    `json:"port"`
-	BindAddress string `json:"bindAddress"`
-	Initialized bool   `json:"initialized"`
-	CreatedAt   string `json:"createdAt"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Engine          string `json:"engine"` // "mysql" | "mariadb" | "postgresql" | "mongodb" | "redis" | "minio"
+	Version         string `json:"version"`
+	Source          string `json:"source"` // "downloaded" | "imported"
+	InstallPath     string `json:"installPath"`
+	DataPath        string `json:"dataPath"`
+	ConfigPath      string `json:"configPath"`
+	LogPath         string `json:"logPath"`
+	Port            int    `json:"port"`
+	BindAddress     string `json:"bindAddress"`
+	DefaultUser     string `json:"defaultUser,omitempty"`
+	DefaultPassword string `json:"defaultPassword,omitempty"`
+	Initialized     bool   `json:"initialized"`
+	CreatedAt       string `json:"createdAt"`
 }
 
 // InstancesFile is the serialized envelope stored in data/instances.json.

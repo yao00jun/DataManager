@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as BackupService from '../../bindings/datamanager/internal/service/backupservice'
+import type { BackupPolicy } from '../../bindings/datamanager/internal/config/models'
 import type {
   BackupRecord,
   ExportMySQLRequest,
@@ -71,6 +72,30 @@ export const useBackupStore = defineStore('backup', () => {
     return rec
   }
 
+  async function backupDataZip(instanceId: string, outputDir = ''): Promise<BackupRecord> {
+    const rec = await BackupService.BackupDataZip(instanceId, outputDir)
+    await loadFiles(outputDir, instanceId)
+    return rec
+  }
+
+  async function restoreDataZip(instanceId: string, filePath: string) {
+    await BackupService.RestoreDataZip(instanceId, filePath)
+  }
+
+  async function getBackupPolicy(instanceId: string): Promise<BackupPolicy> {
+    return BackupService.GetBackupPolicy(instanceId)
+  }
+
+  async function saveBackupPolicy(policy: BackupPolicy): Promise<BackupPolicy> {
+    return BackupService.SaveBackupPolicy(policy)
+  }
+
+  async function runBackupNow(instanceId: string, outputDir = ''): Promise<BackupRecord> {
+    const rec = await BackupService.RunBackupNow(instanceId, outputDir)
+    await loadFiles(outputDir, instanceId)
+    return rec
+  }
+
   async function deleteBackupFile(filePath: string, currentDir = '', instanceId = '') {
     await BackupService.DeleteBackupFile(filePath)
     await loadFiles(currentDir, instanceId)
@@ -89,6 +114,11 @@ export const useBackupStore = defineStore('backup', () => {
     exportMySQL,
     restoreMySQL,
     backupRedis,
+    backupDataZip,
+    restoreDataZip,
+    getBackupPolicy,
+    saveBackupPolicy,
+    runBackupNow,
     deleteBackupFile,
   }
 })

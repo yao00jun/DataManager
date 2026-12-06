@@ -20,11 +20,13 @@ import {
 } from 'naive-ui'
 import type { PathValidation } from '../../bindings/datamanager/internal/config/models'
 import { useAppStore } from '../stores/app'
+import { useInstancesStore } from '../stores/instances'
 import { useSettingsStore } from '../stores/settings'
 import ThemeGallery from '../components/ThemeGallery.vue'
 
 const message = useMessage()
 const appStore = useAppStore()
+const instancesStore = useInstancesStore()
 const settingsStore = useSettingsStore()
 
 const pathCheck = ref<PathValidation | null>(null)
@@ -128,10 +130,36 @@ async function handleReset() {
   }
 }
 
+async function handlePickClientExe(clientId: string, clientName: string) {
+  try {
+    const selected = await appStore.pickExecutableFile(`选择 ${clientName} 主程序 (.exe)`)
+    if (!selected) return
+    const nextMap = { ...(settingsStore.current?.externalClients || {}), [clientId]: selected }
+    await settingsStore.patchSettings({ externalClients: nextMap })
+    await instancesStore.loadExternalClients()
+    message.success(`已绑定 ${clientName} 路径`)
+  } catch (err) {
+    message.error(`设置路径失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleClearClientExe(clientId: string, clientName: string) {
+  try {
+    const nextMap = { ...(settingsStore.current?.externalClients || {}) }
+    delete nextMap[clientId]
+    await settingsStore.patchSettings({ externalClients: nextMap })
+    await instancesStore.loadExternalClients()
+    message.info(`已清除 ${clientName} 自定义路径，改用自动探测`)
+  } catch (err) {
+    message.error(`清除失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 onMounted(() => {
   if (!appStore.envCheck) {
     void appStore.checkEnvironment()
   }
+  void instancesStore.loadExternalClients()
 })
 </script>
 
@@ -317,7 +345,67 @@ onMounted(() => {
         <n-descriptions-item label="程序绿色根目录">
           <n-text code>{{ appStore.appInfo?.appRoot || '-' }}</n-text>
         </n-descriptions-item>
+
+        <n-descriptions-item label="轻量 CLI 命令行">
+          <n-space align="center" :size="8" wrap>
+            <n-text code>datamanager.exe cli status</n-text>
+            <n-text code>datamanager.exe cli up &lt;服务组&gt;</n-text>
+            <n-text depth="3" style="font-size: 12px">（主程序运行时直接联动控制面）</n-text>
+          </n-space>
+        </n-descriptions-item>
       </n-descriptions>
+    </n-card>
+
+    <n-card title="外部桌面客户端直连（DBeaver / Navicat / HeidiSQL / RedisInsight 等）" size="small">
+      <template #header-extra>
+        <n-button size="tiny" secondary @click="instancesStore.loadExternalClients()">
+          重新扫描探测
+        </n-button>
+      </template>
+
+      <n-space vertical :size="8">
+        <n-text depth="3" style="font-size: 12px">
+          绑定本地数据库 GUI 工具后，可在服务卡片直接一键打开（DBeaver / HeidiSQL / MongoDB Compass 支持直传连接参数，其余工具自动复制 URI 方便粘贴）。
+        </n-text>
+
+        <div
+          v-for="cli in instancesStore.externalClients"
+          :key="cli.id"
+          class="dm-surface-tile"
+          style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px"
+        >
+          <div style="min-width: 0; flex: 1">
+            <n-space align="center" :size="6">
+              <span style="font-weight: 600; font-size: 13px">{{ cli.name }}</span>
+              <n-tag size="tiny" :bordered="false" :type="cli.available ? 'success' : 'default'">
+                {{ cli.available ? (cli.configuredPath ? '已手动绑定' : '已自动探测') : '未检测到' }}
+              </n-tag>
+              <n-tag v-if="cli.supportsConnArg" size="tiny" :bordered="false" type="info">
+                支持直传连接参数
+              </n-tag>
+            </n-space>
+            <div style="font-size: 11px; margin-top: 2px; word-break: break-all">
+              <n-text v-if="cli.effectivePath" code>{{ cli.effectivePath }}</n-text>
+              <n-text v-else depth="3">未在默认目录检测到，可点击右侧手动选择 .exe</n-text>
+            </div>
+          </div>
+
+          <n-space :size="6" style="flex-shrink: 0">
+            <n-button size="tiny" secondary @click="handlePickClientExe(cli.id, cli.name)">
+              选择 .exe
+            </n-button>
+            <n-button
+              v-if="cli.configuredPath"
+              size="tiny"
+              tertiary
+              type="warning"
+              @click="handleClearClientExe(cli.id, cli.name)"
+            >
+              重置
+            </n-button>
+          </n-space>
+        </div>
+      </n-space>
     </n-card>
   </n-space>
 </template>

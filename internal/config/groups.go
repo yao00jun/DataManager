@@ -20,6 +20,7 @@ type ServiceGroup struct {
 	WorkDir       string   `json:"workDir"`
 	InstanceIDs   []string `json:"instanceIds"`
 	StopConflicts bool     `json:"stopConflicts"`
+	AutoStart     bool     `json:"autoStart,omitempty"`
 	CreatedAt     string   `json:"createdAt"`
 }
 

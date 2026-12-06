@@ -30,6 +30,7 @@ import {
   CreateOutline,
   DocumentTextOutline,
   FolderOpenOutline,
+  KeyOutline,
   LayersOutline,
   OpenOutline,
   OptionsOutline,
@@ -49,7 +50,9 @@ import { useMetricsStore } from '../stores/metrics'
 import { useSettingsStore } from '../stores/settings'
 import { ENGINE_FILTER_OPTIONS, type EngineFilterKey, engineMeta, supportsBackup } from '../utils/engine'
 import BackupDrawer from '../components/BackupDrawer.vue'
+import CloneSnapshotModal from '../components/CloneSnapshotModal.vue'
 import ConfigDrawer from '../components/ConfigDrawer.vue'
+import ConnectManageModal from '../components/ConnectManageModal.vue'
 import EditInstanceModal from '../components/EditInstanceModal.vue'
 import GroupModal from '../components/GroupModal.vue'
 import ImportLocalModal from '../components/ImportLocalModal.vue'
@@ -65,6 +68,7 @@ const settingsStore = useSettingsStore()
 
 onMounted(() => {
   metricsStore.startPolling()
+  void instancesStore.loadExternalClients()
 })
 
 onUnmounted(() => {
@@ -94,6 +98,12 @@ const showConfigDrawer = ref(false)
 const configInstance = ref<InstanceView | null>(null)
 const showBackupDrawer = ref(false)
 const backupInstance = ref<InstanceView | null>(null)
+const showConnectModal = ref(false)
+const connectInstance = ref<InstanceView | null>(null)
+const connectInitialTab = ref<'connect' | 'password' | 'databases'>('connect')
+const showCloneModal = ref(false)
+const cloneInstance = ref<InstanceView | null>(null)
+const cloneInitialTab = ref<'clone' | 'snapshots'>('clone')
 const showGroupModal = ref(false)
 const editingGroup = ref<ServiceGroupView | null>(null)
 const showRemoveModal = ref(false)
@@ -264,6 +274,28 @@ async function handleCopyConn(inst: InstanceView) {
   message.success(`已复制连接串：${inst.connectionString}`)
 }
 
+function openConnectModal(inst: InstanceView, tab: 'connect' | 'password' | 'databases' = 'connect') {
+  connectInstance.value = inst
+  connectInitialTab.value = tab
+  showConnectModal.value = true
+}
+
+function openCloneModal(inst: InstanceView, tab: 'clone' | 'snapshots' = 'clone') {
+  cloneInstance.value = inst
+  cloneInitialTab.value = tab
+  showCloneModal.value = true
+}
+
+async function handleCopyGroupEnv(grp: ServiceGroupView) {
+  try {
+    const snippet = await groupsStore.buildGroupEnvSnippet(grp.id)
+    await navigator.clipboard.writeText(snippet)
+    message.success(`已复制服务组「${grp.name}」的 .env.local 环境变量`)
+  } catch (err) {
+    message.error(`生成 .env 失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function handleOpenDir(path: string) {
   try {
     await appStore.openDirectory(path)
@@ -356,6 +388,34 @@ async function handleOpenClientCLI(inst: InstanceView) {
   }
 }
 
+function externalClientOptions(inst: InstanceView) {
+  const matched = instancesStore.externalClients.filter((c) =>
+    (c.engines ?? []).includes(inst.engine)
+  )
+  const opts = matched.map((c) => ({
+    label: c.available ? `${c.name}（已就绪）` : `${c.name}（未配置）`,
+    key: c.id,
+  }))
+  opts.push({ label: '去设置中心绑定客户端...', key: '__settings__' })
+  return opts
+}
+
+async function handleSelectExternalClient(inst: InstanceView, key: string) {
+  if (key === '__settings__') {
+    appStore.activeNav = 'settings'
+    return
+  }
+  try {
+    const res = await instancesStore.openInExternalClient(inst.id, key)
+    if (res.clipboardText) {
+      await navigator.clipboard.writeText(res.clipboardText).catch(() => {})
+    }
+    message.success(res.message)
+  } catch (err) {
+    message.error(`直连失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function handleOpenConsole(inst: InstanceView) {
   if (!inst.consoleUrl) return
   if (inst.status !== 'running') {
@@ -432,15 +492,16 @@ async function confirmRemove() {
             background: grp.allRunning ? 'rgba(34, 197, 94, 0.06)' : 'transparent',
           }"
         >
-          <n-space align="center" justify="space-between" style="margin-bottom: 6px">
-            <n-space align="center" :size="6">
+          <n-space align="center" justify="space-between" wrap style="margin-bottom: 6px">
+            <n-space align="center" :size="6" wrap>
               <span style="font-weight: 600">{{ grp.name }}</span>
               <n-tag size="tiny" :type="grp.allRunning ? 'success' : 'default'" :bordered="false">
                 {{ grp.runningCount }}/{{ grp.totalCount }} 运行中
               </n-tag>
+              <n-tag v-if="grp.autoStart" size="tiny" type="info" :bordered="false">自启</n-tag>
             </n-space>
 
-            <n-space :size="4">
+            <n-space :size="4" wrap>
               <n-button
                 v-if="!grp.allRunning"
                 size="tiny"
@@ -470,6 +531,10 @@ async function confirmRemove() {
                   环境终端
                 </n-button>
               </n-dropdown>
+              <n-button size="tiny" secondary @click="handleCopyGroupEnv(grp)">
+                <template #icon><n-icon><CopyOutline /></n-icon></template>
+                .env
+              </n-button>
               <n-button size="tiny" quaternary @click="openEditGroup(grp)">编辑</n-button>
               <n-button size="tiny" quaternary type="error" @click="handleDeleteGroup(grp)">删</n-button>
             </n-space>
@@ -585,56 +650,58 @@ async function confirmRemove() {
           size="small"
           :style="inst.status === 'running' ? 'border-left: 3px solid var(--dm-success)' : ''"
         >
-          <template #header>
-            <n-space align="center" :size="8" wrap>
-              <span
-                :title="statusMeta(inst.status).label"
-                :style="{
-                  display: 'inline-block',
-                  width: '10px',
-                  height: '10px',
-                  borderRadius: '50%',
-                  backgroundColor: statusMeta(inst.status).dotColor,
-                  boxShadow: statusMeta(inst.status).glow,
-                  flexShrink: 0,
-                }"
-              />
-              <n-tag size="small" :type="engineMeta(inst.engine).tagType">
-                {{ engineMeta(inst.engine).label }}
-              </n-tag>
-              <span style="font-weight: 600">{{ inst.name }}</span>
-              <n-tag size="tiny" :bordered="false">v{{ inst.version }}</n-tag>
-              <n-tag size="tiny" :bordered="false">端口 {{ inst.port }}</n-tag>
-              <n-tag size="small" :type="statusMeta(inst.status).type" :bordered="false">
-                {{ statusMeta(inst.status).label }}
-                <template v-if="inst.pid > 0"> · PID {{ inst.pid }}</template>
-              </n-tag>
-              <n-tag
-                v-if="inst.status === 'running' && metricsStore.byInstanceId[inst.id]"
-                size="tiny"
-                type="info"
-                :bordered="false"
-                class="dm-metric-num"
-              >
-                CPU {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
-                {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }} ·
-                {{ metricsStore.byInstanceId[inst.id].uptimeText }}
-              </n-tag>
-              <n-tag
-                size="tiny"
-                :bordered="false"
-                :type="inst.isPortableRelative ? 'success' : 'warning'"
-              >
-                {{ inst.isPortableRelative ? '便携相对路径' : '自定义绝对路径' }}
-              </n-tag>
-              <n-tag v-if="!inst.exeExists" size="tiny" type="error">
-                主程序缺失
-              </n-tag>
-            </n-space>
-          </template>
+          <div
+            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px"
+          >
+            <div style="flex: 1 1 280px; min-width: 0">
+              <n-space align="center" :size="8" wrap>
+                <span
+                  :title="statusMeta(inst.status).label"
+                  :style="{
+                    display: 'inline-block',
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '50%',
+                    backgroundColor: statusMeta(inst.status).dotColor,
+                    boxShadow: statusMeta(inst.status).glow,
+                    flexShrink: 0,
+                  }"
+                />
+                <n-tag size="small" :type="engineMeta(inst.engine).tagType">
+                  {{ engineMeta(inst.engine).label }}
+                </n-tag>
+                <span style="font-weight: 600; font-size: 14px">{{ inst.name }}</span>
+                <n-tag size="tiny" :bordered="false">v{{ inst.version }}</n-tag>
+                <n-tag size="tiny" :bordered="false" class="dm-metric-num">端口 {{ inst.port }}</n-tag>
+                <n-tag size="small" :type="statusMeta(inst.status).type" :bordered="false">
+                  {{ statusMeta(inst.status).label }}
+                  <template v-if="inst.pid > 0"> · PID {{ inst.pid }}</template>
+                </n-tag>
+                <n-tag
+                  v-if="inst.status === 'running' && metricsStore.byInstanceId[inst.id]"
+                  size="tiny"
+                  type="info"
+                  :bordered="false"
+                  class="dm-metric-num"
+                >
+                  CPU {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
+                  {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }} ·
+                  {{ metricsStore.byInstanceId[inst.id].uptimeText }}
+                </n-tag>
+                <n-tag
+                  size="tiny"
+                  :bordered="false"
+                  :type="inst.isPortableRelative ? 'success' : 'warning'"
+                >
+                  {{ inst.isPortableRelative ? '便携相对路径' : '自定义绝对路径' }}
+                </n-tag>
+                <n-tag v-if="!inst.exeExists" size="tiny" type="error">
+                  主程序缺失
+                </n-tag>
+              </n-space>
+            </div>
 
-          <template #header-extra>
-            <n-space :size="6" wrap>
+            <n-space :size="6" wrap style="flex-shrink: 0">
               <n-button
                 v-if="inst.status !== 'running'"
                 size="tiny"
@@ -672,32 +739,7 @@ async function confirmRemove() {
                 <template #icon><n-icon><OptionsOutline /></n-icon></template>
                 配置
               </n-button>
-              <n-button v-if="supportsBackup(inst.engine)" size="tiny" secondary @click="openBackup(inst)">
-                <template #icon><n-icon><ArchiveOutline /></n-icon></template>
-                备份
-              </n-button>
-              <n-button size="tiny" secondary @click="openLogs(inst)">
-                <template #icon><n-icon><DocumentTextOutline /></n-icon></template>
-                日志
-              </n-button>
-              <n-button size="tiny" secondary :disabled="isActive(inst)" @click="openEdit(inst)">
-                <template #icon><n-icon><CreateOutline /></n-icon></template>
-                路径
-              </n-button>
-              <n-button
-                v-if="inst.engine === 'minio'"
-                size="tiny"
-                secondary
-                type="primary"
-                @click="handleOpenConsole(inst)"
-              >
-                <template #icon><n-icon><OpenOutline /></n-icon></template>
-                控制台
-              </n-button>
-              <n-button v-else size="tiny" secondary @click="handleOpenClientCLI(inst)">
-                <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
-                CLI
-              </n-button>
+
               <n-button-group size="tiny">
                 <n-button size="tiny" secondary @click="handleOpenTerminal(inst)">
                   <template #icon><n-icon><TerminalOutline /></n-icon></template>
@@ -713,22 +755,74 @@ async function confirmRemove() {
                   </n-button>
                 </n-dropdown>
               </n-button-group>
-              <n-button size="tiny" secondary @click="handleOpenDir(inst.resolvedInstallPath)">
-                <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
-                目录
-              </n-button>
-              <n-button
-                size="tiny"
-                tertiary
-                type="error"
-                :disabled="isActive(inst)"
-                @click="openRemoveModal(inst)"
-              >
-                <template #icon><n-icon><TrashOutline /></n-icon></template>
-                移除
-              </n-button>
             </n-space>
-          </template>
+          </div>
+
+          <div
+            class="dm-surface-tile"
+            style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; margin-bottom: 10px"
+          >
+            <n-button size="tiny" quaternary @click="openConnectModal(inst, 'connect')">
+              <template #icon><n-icon><KeyOutline /></n-icon></template>
+              连接/建库
+            </n-button>
+            <n-button size="tiny" quaternary @click="openCloneModal(inst, 'clone')">
+              <template #icon><n-icon><CopyOutline /></n-icon></template>
+              克隆/快照
+            </n-button>
+            <n-button v-if="supportsBackup(inst.engine)" size="tiny" quaternary @click="openBackup(inst)">
+              <template #icon><n-icon><ArchiveOutline /></n-icon></template>
+              备份
+            </n-button>
+            <n-button size="tiny" quaternary @click="openLogs(inst)">
+              <template #icon><n-icon><DocumentTextOutline /></n-icon></template>
+              日志
+            </n-button>
+            <n-button
+              v-if="inst.engine === 'minio'"
+              size="tiny"
+              quaternary
+              type="primary"
+              @click="handleOpenConsole(inst)"
+            >
+              <template #icon><n-icon><OpenOutline /></n-icon></template>
+              控制台
+            </n-button>
+            <n-button v-else size="tiny" quaternary @click="handleOpenClientCLI(inst)">
+              <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
+              CLI
+            </n-button>
+            <n-dropdown
+              v-if="inst.engine !== 'minio'"
+              trigger="click"
+              :options="externalClientOptions(inst)"
+              @select="(k) => handleSelectExternalClient(inst, String(k))"
+            >
+              <n-button size="tiny" quaternary>
+                <template #icon><n-icon><OpenOutline /></n-icon></template>
+                外部工具
+              </n-button>
+            </n-dropdown>
+            <n-button size="tiny" quaternary :disabled="isActive(inst)" @click="openEdit(inst)">
+              <template #icon><n-icon><CreateOutline /></n-icon></template>
+              路径
+            </n-button>
+            <n-button size="tiny" quaternary @click="handleOpenDir(inst.resolvedInstallPath)">
+              <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
+              目录
+            </n-button>
+            <n-button
+              size="tiny"
+              quaternary
+              type="error"
+              style="margin-left: auto"
+              :disabled="isActive(inst)"
+              @click="openRemoveModal(inst)"
+            >
+              <template #icon><n-icon><TrashOutline /></n-icon></template>
+              移除
+            </n-button>
+          </div>
 
           <n-alert v-if="inst.lastError" type="error" style="margin-bottom: 10px">
             <n-space align="center" justify="space-between">
@@ -747,6 +841,9 @@ async function confirmRemove() {
                 <n-button text size="tiny" @click="handleCopyConn(inst)">
                   <template #icon><n-icon><CopyOutline /></n-icon></template>
                   复制
+                </n-button>
+                <n-button text size="tiny" type="primary" @click="openConnectModal(inst, 'connect')">
+                  URI / .env
                 </n-button>
               </n-space>
             </n-descriptions-item>
@@ -780,6 +877,16 @@ async function confirmRemove() {
     <EditInstanceModal v-model:show="showEditModal" :instance="editingInstance" />
     <ConfigDrawer v-model:show="showConfigDrawer" :instance="configInstance" />
     <BackupDrawer v-model:show="showBackupDrawer" :instance="backupInstance" />
+    <ConnectManageModal
+      v-model:show="showConnectModal"
+      :instance="connectInstance"
+      :initial-tab="connectInitialTab"
+    />
+    <CloneSnapshotModal
+      v-model:show="showCloneModal"
+      :instance="cloneInstance"
+      :initial-tab="cloneInitialTab"
+    />
     <GroupModal v-model:show="showGroupModal" :group="editingGroup" />
 
     <n-modal

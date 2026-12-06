@@ -24,9 +24,10 @@ type Settings struct {
 	CloseBehavior            string      `json:"closeBehavior"` // "ask" | "minimize_tray" | "stop_and_quit"
 	Theme                    string      `json:"theme"`        // "auto" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
 	ThemeAccent              string      `json:"themeAccent"`  // optional "#RRGGBB", empty = preset default
-	ThemeRadius              string      `json:"themeRadius"`  // "sharp" | "islands" | "soft"
-	ThemeDensity             string      `json:"themeDensity"` // "compact" | "comfortable"
-	Proxy                    ProxyConfig `json:"proxy"`
+	ThemeRadius              string            `json:"themeRadius"`  // "sharp" | "islands" | "soft"
+	ThemeDensity             string            `json:"themeDensity"` // "compact" | "comfortable"
+	ExternalClients          map[string]string `json:"externalClients,omitempty"`
+	Proxy                    ProxyConfig       `json:"proxy"`
 	CatalogSourceURL         string      `json:"catalogSourceUrl"`
 	AutoCheckPortBeforeStart bool        `json:"autoCheckPortBeforeStart"`
 }
@@ -178,6 +179,18 @@ func sanitizeSettings(appRoot string, in Settings) Settings {
 	case "system", "direct", "custom":
 	default:
 		out.Proxy.Mode = def.Proxy.Mode
+	}
+
+	if out.ExternalClients != nil {
+		cleaned := make(map[string]string, len(out.ExternalClients))
+		for k, v := range out.ExternalClients {
+			kk := strings.TrimSpace(k)
+			vv := strings.TrimSpace(v)
+			if kk != "" && vv != "" {
+				cleaned[kk] = vv
+			}
+		}
+		out.ExternalClients = cleaned
 	}
 
 	return out

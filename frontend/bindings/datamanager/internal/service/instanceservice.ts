@@ -19,6 +19,9 @@ import * as config$0 from "../config/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as process$0 from "../process/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as winutil$0 from "../winutil/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -29,6 +32,55 @@ import * as $models from "./models.js";
  */
 export function CheckPort(bindAddr: string, port: number): $CancellablePromise<process$0.PortCheckResult> {
     return $Call.ByID(1927545633, bindAddr, port);
+}
+
+/**
+ * CloneInstance duplicates an existing instance's runtime binaries/config (and optionally DataDir) onto a free port.
+ */
+export function CloneInstance(req: $models.CloneInstanceRequest): $CancellablePromise<config$0.InstanceView> {
+    return $Call.ByID(4248906992, req);
+}
+
+/**
+ * CreateDatabase creates a user database on a running MySQL, MariaDB, or PostgreSQL instance.
+ */
+export function CreateDatabase(req: $models.CreateDatabaseRequest): $CancellablePromise<void> {
+    return $Call.ByID(2786065055, req);
+}
+
+/**
+ * CreateSnapshot captures a baseline zip snapshot of an instance's DataPath for future instant rollback.
+ */
+export function CreateSnapshot(instanceID: string, label: string): $CancellablePromise<$models.InstanceSnapshot> {
+    return $Call.ByID(911168510, instanceID, label);
+}
+
+/**
+ * DeleteSnapshot removes a baseline snapshot archive and its metadata entry.
+ */
+export function DeleteSnapshot(instanceID: string, snapshotID: string): $CancellablePromise<void> {
+    return $Call.ByID(438142289, instanceID, snapshotID);
+}
+
+/**
+ * DetectExternalClients scans local desktop database clients and merges saved custom paths.
+ */
+export function DetectExternalClients(): $CancellablePromise<winutil$0.ExternalClientInfo[] | null> {
+    return $Call.ByID(1479007818);
+}
+
+/**
+ * DropDatabase deletes a non-system database on a running MySQL, MariaDB, or PostgreSQL instance.
+ */
+export function DropDatabase(req: $models.DropDatabaseRequest): $CancellablePromise<void> {
+    return $Call.ByID(1084486526, req);
+}
+
+/**
+ * GetConnectionSnippets builds multi-format connection info (URI / JDBC / .env / CLI) for an instance.
+ */
+export function GetConnectionSnippets(instanceID: string, dbName: string): $CancellablePromise<adapter$0.ConnectionSnippets> {
+    return $Call.ByID(83513540, instanceID, dbName);
 }
 
 /**
@@ -67,6 +119,20 @@ export function ListInstances(): $CancellablePromise<config$0.InstanceView[] | n
 }
 
 /**
+ * ListSnapshots lists saved baseline snapshots for an instance ordered newest-first.
+ */
+export function ListSnapshots(instanceID: string): $CancellablePromise<$models.InstanceSnapshot[] | null> {
+    return $Call.ByID(2806788583, instanceID);
+}
+
+/**
+ * OpenInExternalClient starts the selected external GUI client with connection params when supported.
+ */
+export function OpenInExternalClient(instanceID: string, clientID: string): $CancellablePromise<$models.ExternalClientLaunchResult> {
+    return $Call.ByID(1652712581, instanceID, clientID);
+}
+
+/**
  * OpenInstanceClientCLI opens a terminal and launches mysql.exe or redis-cli.exe connected to the instance.
  */
 export function OpenInstanceClientCLI(id: string): $CancellablePromise<void> {
@@ -95,10 +161,24 @@ export function RemoveInstance(id: string, deleteFiles: boolean): $CancellablePr
 }
 
 /**
+ * ResetPassword resets admin credentials for the target instance and persists updated credential metadata.
+ */
+export function ResetPassword(req: $models.ResetPasswordRequest): $CancellablePromise<adapter$0.PasswordResetResult> {
+    return $Call.ByID(3930749668, req);
+}
+
+/**
  * RestartInstance gracefully stops and starts an instance.
  */
 export function RestartInstance(id: string): $CancellablePromise<config$0.InstanceView> {
     return $Call.ByID(2506010230, id);
+}
+
+/**
+ * RestoreSnapshot stops-checks and rolls back an instance's DataPath to a previously captured snapshot.
+ */
+export function RestoreSnapshot(instanceID: string, snapshotID: string): $CancellablePromise<void> {
+    return $Call.ByID(2872236048, instanceID, snapshotID);
 }
 
 /**

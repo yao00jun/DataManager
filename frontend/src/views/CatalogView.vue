@@ -87,6 +87,16 @@ async function handleRefresh() {
   }
 }
 
+async function handleProbeMirrors() {
+  try {
+    const list = await catalogStore.probeMirrors()
+    const okCount = list.filter((x) => x.reachable).length
+    message.success(`源站测速完成：${okCount} / ${list.length} 个下载源当前可达`)
+  } catch (err) {
+    message.error(`源站测速失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function handleCancelTask(taskId: string) {
   try {
     await catalogStore.cancelInstall(taskId)
@@ -118,6 +128,9 @@ async function handleCancelTask(taskId: string) {
         </n-space>
 
         <n-space :size="8">
+          <n-button size="small" secondary :loading="catalogStore.probingMirrors" @click="handleProbeMirrors">
+            源站测速
+          </n-button>
           <n-button size="small" secondary :loading="catalogStore.refreshing" @click="handleRefresh">
             <template #icon><n-icon><RefreshOutline /></n-icon></template>
             刷新清单
@@ -224,9 +237,30 @@ async function handleCancelTask(taskId: string) {
           </template>
 
           <template #header-extra>
-            <n-tag size="tiny" :bordered="false">
-              {{ formatBytes(pkg.sizeBytes) }}
-            </n-tag>
+            <n-space align="center" :size="6">
+              <n-tag
+                v-if="catalogStore.mirrorProbes[pkg.id]"
+                size="tiny"
+                :bordered="false"
+                class="dm-metric-num"
+                :type="
+                  !catalogStore.mirrorProbes[pkg.id].reachable
+                    ? 'error'
+                    : catalogStore.mirrorProbes[pkg.id].latencyMs < 600
+                      ? 'success'
+                      : 'warning'
+                "
+              >
+                {{
+                  catalogStore.mirrorProbes[pkg.id].reachable
+                    ? `${catalogStore.mirrorProbes[pkg.id].latencyMs} ms`
+                    : '不可达'
+                }}
+              </n-tag>
+              <n-tag size="tiny" :bordered="false">
+                {{ formatBytes(pkg.sizeBytes) }}
+              </n-tag>
+            </n-space>
           </template>
 
           <n-space vertical :size="12" justify="space-between" style="height: 100%">

@@ -49,6 +49,8 @@ export const useSettingsStore = defineStore('settings', () => {
       themeAccent: patch.themeAccent !== undefined ? patch.themeAccent : cur.themeAccent,
       themeRadius: patch.themeRadius ?? cur.themeRadius,
       themeDensity: patch.themeDensity ?? cur.themeDensity,
+      externalClients:
+        patch.externalClients !== undefined ? patch.externalClients : cur.externalClients,
       proxy: patch.proxy ?? cur.proxy,
       catalogSourceUrl: patch.catalogSourceUrl ?? cur.catalogSourceUrl,
       autoCheckPortBeforeStart:

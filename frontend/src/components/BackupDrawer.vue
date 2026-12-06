@@ -15,6 +15,7 @@ import {
   NPopconfirm,
   NRadioButton,
   NRadioGroup,
+  NSelect,
   NSpace,
   NSwitch,
   NTabPane,
@@ -48,15 +49,44 @@ const message = useMessage()
 const appStore = useAppStore()
 const backupStore = useBackupStore()
 
-const activeTab = ref<'export' | 'restore' | 'history'>('export')
+const activeTab = ref<'export' | 'restore' | 'history' | 'policy'>('export')
 const loadingDBs = ref(false)
 const exporting = ref(false)
 const restoring = ref(false)
+const savingPolicy = ref(false)
+const runningPolicyNow = ref(false)
 const dbList = ref<string[]>([])
 const systemDBs = ref<string[]>([])
 const dbLoadedOnce = ref(false)
 const dbLoadError = ref('')
 const scopeName = ref('')
+
+const policyForm = reactive({
+  instanceId: '',
+  enabled: false,
+  intervalHours: 24,
+  backupOnStop: false,
+  maxKeep: 5,
+  lastBackupAt: '',
+  lastStatus: '',
+  lastError: '',
+})
+
+const intervalOptions = [
+  { label: '每 1 小时', value: 1 },
+  { label: '每 6 小时', value: 6 },
+  { label: '每 12 小时', value: 12 },
+  { label: '每 24 小时（每天）', value: 24 },
+  { label: '每 72 小时（每 3 天）', value: 72 },
+]
+
+const keepOptions = [
+  { label: '保留最近 3 份', value: 3 },
+  { label: '保留最近 5 份', value: 5 },
+  { label: '保留最近 10 份', value: 10 },
+  { label: '保留最近 20 份', value: 20 },
+  { label: '不限制数量', value: 0 },
+]
 
 const exportForm = reactive({
   password: '',
@@ -150,6 +180,8 @@ watch(
       exportForm.outputDir = defDir
     }
     await refreshBackupFiles()
+    const pol = await backupStore.getBackupPolicy(props.instance.id)
+    Object.assign(policyForm, pol)
     if (isSQLEngine(props.instance.engine) && isRunning.value) {
       void fetchMySQLDBs(false)
     }
@@ -194,6 +226,73 @@ async function handleBackupRedis() {
     message.error(`Redis 快照导出失败: ${err instanceof Error ? err.message : String(err)}`)
   } finally {
     exporting.value = false
+  }
+}
+
+async function handleBackupDataZip() {
+  if (!props.instance) return
+  exporting.value = true
+  try {
+    const rec = await backupStore.backupDataZip(props.instance.id, exportForm.outputDir)
+    message.success(`数据归档成功：${rec.fileName} (${formatSize(rec.sizeBytes)})`)
+  } catch (err) {
+    message.error(`归档失败: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function handleRestoreDataZip(rec: BackupRecord) {
+  if (!props.instance) return
+  restoring.value = true
+  try {
+    await backupStore.restoreDataZip(props.instance.id, rec.filePath)
+    message.success(`已从「${rec.fileName}」还原数据目录！`)
+  } catch (err) {
+    message.error(`还原失败: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    restoring.value = false
+  }
+}
+
+async function handleSavePolicy() {
+  if (!props.instance) return
+  savingPolicy.value = true
+  try {
+    const saved = await backupStore.saveBackupPolicy({
+      instanceId: props.instance.id,
+      enabled: policyForm.enabled,
+      intervalHours: policyForm.intervalHours,
+      backupOnStop: policyForm.backupOnStop,
+      maxKeep: policyForm.maxKeep,
+      lastBackupAt: policyForm.lastBackupAt,
+      lastStatus: policyForm.lastStatus,
+      lastError: policyForm.lastError,
+    })
+    Object.assign(policyForm, saved)
+    message.success('定时备份与保留策略已保存')
+  } catch (err) {
+    message.error(`保存策略失败: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    savingPolicy.value = false
+  }
+}
+
+async function handleRunBackupNow() {
+  if (!props.instance) return
+  runningPolicyNow.value = true
+  try {
+    await handleSavePolicy()
+    const rec = await backupStore.runBackupNow(props.instance.id, exportForm.outputDir)
+    const updatedPol = await backupStore.getBackupPolicy(props.instance.id)
+    Object.assign(policyForm, updatedPol)
+    message.success(`执行成功并已按保留份数整理：${rec.fileName}`)
+  } catch (err) {
+    const updatedPol = await backupStore.getBackupPolicy(props.instance.id)
+    Object.assign(policyForm, updatedPol)
+    message.error(`立即备份失败: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    runningPolicyNow.value = false
   }
 }
 
@@ -388,7 +487,7 @@ async function handleDeleteFile(rec: BackupRecord) {
               </n-form>
             </template>
 
-            <template v-else>
+            <template v-else-if="instance.engine === 'redis'">
               <n-space vertical :size="12">
                 <n-alert type="info">
                   将向正在运行的 Redis 发送 <code>BGSAVE</code> 命令等待后台落盘，再安全复制出带时间戳的 <code>.rdb</code> 快照文件到备份目录。
@@ -400,6 +499,30 @@ async function handleDeleteFile(rec: BackupRecord) {
                   @click="handleBackupRedis"
                 >
                   立即导出 Redis RDB 快照
+                </n-button>
+              </n-space>
+            </template>
+
+            <template v-else>
+              <n-space vertical :size="12">
+                <n-alert type="info">
+                  <template v-if="instance.engine === 'mongodb'">
+                    MongoDB 将对数据目录打包生成 <n-text code>.zip</n-text> 归档快照；为避免 WiredTiger 文件锁冲突，请先停止 MongoDB 再执行冷备份或还原。
+                  </template>
+                  <template v-else>
+                    MinIO 将把对象存储数据目录打包为 <n-text code>.zip</n-text> 归档快照，还原时需先停止 MinIO 实例。
+                  </template>
+                </n-alert>
+                <n-alert v-if="instance.engine === 'mongodb' && isRunning" type="warning">
+                  当前 MongoDB 正在运行，请停止实例后再执行冷归档。
+                </n-alert>
+                <n-button
+                  type="primary"
+                  :loading="exporting"
+                  :disabled="instance.engine === 'mongodb' && isRunning"
+                  @click="handleBackupDataZip"
+                >
+                  立即打包 DataDir 快照 (.zip)
                 </n-button>
               </n-space>
             </template>
@@ -465,18 +588,21 @@ async function handleDeleteFile(rec: BackupRecord) {
                 :description="
                   isSQLEngine(instance.engine)
                     ? '当前目录下暂无 .sql / .sql.gz 备份文件'
-                    : '当前目录下暂无 .rdb 快照文件'
+                    : instance.engine === 'redis'
+                      ? '当前目录下暂无 .rdb 快照文件'
+                      : '当前目录下暂无 .zip 数据归档文件'
                 "
               />
 
               <div
                 v-for="rec in backupStore.files"
                 :key="rec.filePath"
-                style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid rgba(128,128,128,0.2); border-radius: 6px"
+                class="dm-surface-tile"
+                style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px"
               >
                 <div style="min-width: 0">
                   <n-space align="center" :size="6">
-                    <n-tag size="tiny" :type="rec.kind === 'rdb' ? 'error' : 'info'">{{ rec.kind }}</n-tag>
+                    <n-tag size="tiny" :type="rec.kind === 'rdb' ? 'error' : rec.kind === 'zip' ? 'warning' : 'info'">{{ rec.kind }}</n-tag>
                     <span style="font-weight: 500; font-size: 13px">{{ rec.fileName }}</span>
                   </n-space>
                   <n-text depth="3" style="font-size: 12px">
@@ -486,7 +612,7 @@ async function handleDeleteFile(rec: BackupRecord) {
 
                 <n-space :size="6">
                   <n-button
-                    v-if="isSQLEngine(instance.engine) && rec.kind !== 'rdb'"
+                    v-if="isSQLEngine(instance.engine) && (rec.kind === 'sql' || rec.kind === 'sql.gz')"
                     size="tiny"
                     type="primary"
                     secondary
@@ -494,6 +620,17 @@ async function handleDeleteFile(rec: BackupRecord) {
                   >
                     去还原
                   </n-button>
+                  <n-popconfirm
+                    v-if="(instance.engine === 'mongodb' || instance.engine === 'minio') && rec.kind === 'zip'"
+                    @positive-click="handleRestoreDataZip(rec)"
+                  >
+                    <template #trigger>
+                      <n-button size="tiny" type="warning" secondary :loading="restoring">
+                        还原目录
+                      </n-button>
+                    </template>
+                    将用 {{ rec.fileName }} 覆盖当前数据目录（需实例处于已停止状态），确认继续吗？
+                  </n-popconfirm>
                   <n-popconfirm @positive-click="handleDeleteFile(rec)">
                     <template #trigger>
                       <n-button size="tiny" tertiary type="error">
@@ -504,6 +641,67 @@ async function handleDeleteFile(rec: BackupRecord) {
                   </n-popconfirm>
                 </n-space>
               </div>
+            </n-space>
+          </n-tab-pane>
+
+          <n-tab-pane name="policy" tab="定时策略与保留">
+            <n-space vertical :size="12">
+              <n-alert type="info">
+                开启后，主程序在运行或托盘驻留期间会每分钟检查到期计划自动备份，并按最大保留份数自动删除超出上限的历史旧文件。
+              </n-alert>
+
+              <n-form label-placement="left" label-width="140" size="small">
+                <n-form-item label="开启定时自动备份">
+                  <n-switch v-model:value="policyForm.enabled" />
+                </n-form-item>
+
+                <n-form-item label="自动备份间隔">
+                  <n-select
+                    v-model:value="policyForm.intervalHours"
+                    :options="intervalOptions"
+                    style="width: 220px"
+                  />
+                </n-form-item>
+
+                <n-form-item label="停止实例前自动备份">
+                  <n-space align="center">
+                    <n-switch v-model:value="policyForm.backupOnStop" />
+                    <n-text depth="3" style="font-size: 12px">
+                      每次点击“停止”前先自动存一份（SQL / Redis / MinIO 生效）
+                    </n-text>
+                  </n-space>
+                </n-form-item>
+
+                <n-form-item label="保留份数上限">
+                  <n-select
+                    v-model:value="policyForm.maxKeep"
+                    :options="keepOptions"
+                    style="width: 220px"
+                  />
+                </n-form-item>
+
+                <n-form-item v-if="policyForm.lastBackupAt" label="上次自动备份">
+                  <n-space align="center" :size="8">
+                    <n-tag size="tiny" :type="policyForm.lastStatus === 'error' ? 'error' : 'success'">
+                      {{ policyForm.lastStatus === 'error' ? '失败' : '成功' }}
+                    </n-tag>
+                    <n-text depth="3" style="font-size: 12px">{{ policyForm.lastBackupAt }}</n-text>
+                  </n-space>
+                </n-form-item>
+              </n-form>
+
+              <n-alert v-if="policyForm.lastError" type="error">
+                {{ policyForm.lastError }}
+              </n-alert>
+
+              <n-space justify="end">
+                <n-button secondary size="small" :loading="runningPolicyNow" @click="handleRunBackupNow">
+                  立即备份并清理旧档
+                </n-button>
+                <n-button type="primary" size="small" :loading="savingPolicy" @click="handleSavePolicy">
+                  保存定时策略
+                </n-button>
+              </n-space>
             </n-space>
           </n-tab-pane>
         </n-tabs>

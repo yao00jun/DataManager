@@ -48,11 +48,19 @@ type InstanceConfigBundle struct {
 
 // InstanceService manages registered portable MySQL and Redis instances and their lifecycles.
 type InstanceService struct {
-	paths         config.AppPaths
-	store         *config.InstancesStore
-	settingsStore *config.SettingsStore
-	procMgr       *process.ProcessManager
-	onListChanged func()
+	paths          config.AppPaths
+	store          *config.InstancesStore
+	settingsStore  *config.SettingsStore
+	procMgr        *process.ProcessManager
+	onListChanged  func()
+	beforeStopHook func(instanceID string)
+}
+
+// AttachBeforeStopHook registers an internal hook called before stopping a running instance (e.g. backupOnStop).
+func AttachBeforeStopHook(s *InstanceService, fn func(instanceID string)) {
+	if s != nil {
+		s.beforeStopHook = fn
+	}
 }
 
 // NewInstanceService creates an InstanceService backed by InstancesStore and ProcessManager.
@@ -227,6 +235,9 @@ func (s *InstanceService) StopInstance(id string) (config.InstanceView, error) {
 	}
 
 	resolved := adapter.ResolveInstance(s.paths, existing)
+	if s.beforeStopHook != nil && s.procMgr != nil && s.procMgr.Snapshot(id).Status == process.StatusRunning {
+		s.beforeStopHook(id)
+	}
 	stopErr := s.procMgr.Stop(context.Background(), resolved, adp)
 	return s.toView(existing), stopErr
 }

@@ -14,13 +14,13 @@ import (
 	"datamanager/internal/process"
 )
 
-// BackupRecord describes a generated or discovered SQL / RDB backup file.
+// BackupRecord describes a generated or discovered SQL / RDB / Zip backup file.
 type BackupRecord struct {
 	FileName  string `json:"fileName"`
 	FilePath  string `json:"filePath"`
 	SizeBytes int64  `json:"sizeBytes"`
 	ModTime   string `json:"modTime"`
-	Kind      string `json:"kind"` // "sql" | "sql.gz" | "rdb"
+	Kind      string `json:"kind"` // "sql" | "sql.gz" | "rdb" | "zip"
 }
 
 // ExportMySQLRequest defines UI parameters for exporting a MySQL backup.
@@ -41,12 +41,13 @@ type RestoreMySQLRequest struct {
 	Password   string `json:"password"`
 }
 
-// BackupService exposes MySQL SQL dump/restore and Redis RDB snapshot backup to the UI.
+// BackupService exposes SQL dump/restore, Redis RDB snapshot, data zip snapshot, and scheduled retention to the UI.
 type BackupService struct {
 	paths         config.AppPaths
 	instStore     *config.InstancesStore
 	settingsStore *config.SettingsStore
 	procMgr       *process.ProcessManager
+	policyStore   *config.BackupPoliciesStore
 }
 
 // NewBackupService creates a BackupService.
@@ -79,10 +80,11 @@ func (s *BackupService) ListMySQLDatabases(instanceID string, password string) (
 	if err != nil {
 		return adapter.MySQLDatabasesResult{}, err
 	}
+	effectivePass := resolveEffectivePassword(password, inst)
 	if inst.Engine == "postgresql" {
-		return adapter.ListPostgresDatabases(context.Background(), resolved, password)
+		return adapter.ListPostgresDatabases(context.Background(), resolved, effectivePass)
 	}
-	return adapter.ListMySQLDatabases(context.Background(), resolved, password)
+	return adapter.ListMySQLDatabases(context.Background(), resolved, effectivePass)
 }
 
 // ExportMySQL runs mysqldump/mariadb-dump/pg_dump on a running SQL instance into <outputDir>/<engine-version>.
@@ -124,7 +126,7 @@ func (s *BackupService) ExportMySQL(req ExportMySQLRequest) (BackupRecord, error
 		Databases:    req.Databases,
 		SchemaOnly:   req.SchemaOnly,
 		CompressGzip: req.CompressGzip,
-		Password:     req.Password,
+		Password:     resolveEffectivePassword(req.Password, inst),
 		OutputPath:   outPath,
 	}
 	var size int64
@@ -155,7 +157,7 @@ func (s *BackupService) RestoreMySQL(req RestoreMySQLRequest) error {
 	opts := adapter.RestoreMySQLOptions{
 		FilePath: req.FilePath,
 		TargetDB: req.TargetDB,
-		Password: req.Password,
+		Password: resolveEffectivePassword(req.Password, inst),
 	}
 	if inst.Engine == "postgresql" {
 		return adapter.RestorePostgres(context.Background(), resolved, opts)
@@ -268,13 +270,18 @@ func (s *BackupService) ListBackups(dirPath string, instanceID string) ([]Backup
 				kind = "sql"
 			case strings.HasSuffix(lower, ".rdb"):
 				kind = "rdb"
+			case strings.HasSuffix(lower, ".zip"):
+				kind = "zip"
 			default:
 				continue
 			}
-			if (engineFilter == "mysql" || engineFilter == "mariadb" || engineFilter == "postgresql") && kind == "rdb" {
+			if (engineFilter == "mysql" || engineFilter == "mariadb" || engineFilter == "postgresql") && (kind == "rdb" || kind == "zip") {
 				continue
 			}
 			if engineFilter == "redis" && kind != "rdb" {
+				continue
+			}
+			if (engineFilter == "mongodb" || engineFilter == "minio") && kind != "zip" {
 				continue
 			}
 
@@ -361,8 +368,11 @@ func (s *BackupService) instanceScopeDirName(inst config.ServiceInstance) string
 func (s *BackupService) DeleteBackupFile(filePath string) error {
 	cleaned := filepath.Clean(strings.TrimSpace(filePath))
 	lower := strings.ToLower(cleaned)
-	if !strings.HasSuffix(lower, ".sql") && !strings.HasSuffix(lower, ".sql.gz") && !strings.HasSuffix(lower, ".rdb") {
-		return fmt.Errorf("仅允许删除 .sql / .sql.gz / .rdb 备份文件")
+	if !strings.HasSuffix(lower, ".sql") &&
+		!strings.HasSuffix(lower, ".sql.gz") &&
+		!strings.HasSuffix(lower, ".rdb") &&
+		!strings.HasSuffix(lower, ".zip") {
+		return fmt.Errorf("仅允许删除 .sql / .sql.gz / .rdb / .zip 备份文件")
 	}
 	return os.Remove(cleaned)
 }

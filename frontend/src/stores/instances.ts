@@ -1,18 +1,33 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as InstanceService from '../../bindings/datamanager/internal/service/instanceservice'
-import type { DetectedInstall, FormConfig } from '../../bindings/datamanager/internal/adapter/models'
+import * as BackupService from '../../bindings/datamanager/internal/service/backupservice'
+import type {
+  ConnectionSnippets,
+  DetectedInstall,
+  FormConfig,
+  MySQLDatabasesResult,
+  PasswordResetResult,
+} from '../../bindings/datamanager/internal/adapter/models'
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import type { RuntimeState } from '../../bindings/datamanager/internal/process/models'
+import type { ExternalClientInfo } from '../../bindings/datamanager/internal/winutil/models'
 import type {
+  CloneInstanceRequest,
+  CreateDatabaseRequest,
+  DropDatabaseRequest,
   EnvTerminalInfo,
+  ExternalClientLaunchResult,
   ImportLocalRequest,
   InstanceConfigBundle,
+  InstanceSnapshot,
+  ResetPasswordRequest,
   UpdateInstanceRequest,
 } from '../../bindings/datamanager/internal/service/models'
 
 export const useInstancesStore = defineStore('instances', () => {
   const items = ref<InstanceView[]>([])
+  const externalClients = ref<ExternalClientInfo[]>([])
   const loading = ref(false)
   const error = ref('')
   const busyIds = ref<Record<string, boolean>>({})
@@ -155,8 +170,68 @@ export const useInstancesStore = defineStore('instances', () => {
     return updated
   }
 
+  async function getConnectionSnippets(id: string, dbName = ''): Promise<ConnectionSnippets> {
+    return InstanceService.GetConnectionSnippets(id, dbName)
+  }
+
+  async function resetPassword(req: ResetPasswordRequest): Promise<PasswordResetResult> {
+    const res = await InstanceService.ResetPassword(req)
+    await loadInstances()
+    return res
+  }
+
+  async function createDatabase(req: CreateDatabaseRequest): Promise<void> {
+    await InstanceService.CreateDatabase(req)
+  }
+
+  async function dropDatabase(req: DropDatabaseRequest): Promise<void> {
+    await InstanceService.DropDatabase(req)
+  }
+
+  async function listDatabases(id: string, password = ''): Promise<MySQLDatabasesResult> {
+    return BackupService.ListMySQLDatabases(id, password)
+  }
+
+  async function cloneInstance(req: CloneInstanceRequest): Promise<InstanceView> {
+    const created = await InstanceService.CloneInstance(req)
+    await loadInstances()
+    return created
+  }
+
+  async function createSnapshot(instanceId: string, label: string): Promise<InstanceSnapshot> {
+    return InstanceService.CreateSnapshot(instanceId, label)
+  }
+
+  async function listSnapshots(instanceId: string): Promise<InstanceSnapshot[]> {
+    const list = await InstanceService.ListSnapshots(instanceId)
+    return list ?? []
+  }
+
+  async function restoreSnapshot(instanceId: string, snapshotId: string): Promise<void> {
+    await InstanceService.RestoreSnapshot(instanceId, snapshotId)
+    await loadInstances()
+  }
+
+  async function deleteSnapshot(instanceId: string, snapshotId: string): Promise<void> {
+    await InstanceService.DeleteSnapshot(instanceId, snapshotId)
+  }
+
+  async function loadExternalClients(): Promise<ExternalClientInfo[]> {
+    const list = await InstanceService.DetectExternalClients()
+    externalClients.value = list ?? []
+    return externalClients.value
+  }
+
+  async function openInExternalClient(
+    instanceId: string,
+    clientId: string
+  ): Promise<ExternalClientLaunchResult> {
+    return InstanceService.OpenInExternalClient(instanceId, clientId)
+  }
+
   return {
     items,
+    externalClients,
     loading,
     error,
     busyIds,
@@ -178,5 +253,17 @@ export const useInstancesStore = defineStore('instances', () => {
     getInstanceConfig,
     saveInstanceFormConfig,
     saveInstanceRawConfig,
+    getConnectionSnippets,
+    resetPassword,
+    createDatabase,
+    dropDatabase,
+    listDatabases,
+    cloneInstance,
+    createSnapshot,
+    listSnapshots,
+    restoreSnapshot,
+    deleteSnapshot,
+    loadExternalClients,
+    openInExternalClient,
   }
 })

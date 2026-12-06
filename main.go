@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"log"
+	"os"
 	"sync"
+	"time"
 
 	"datamanager/internal/catalog"
+	"datamanager/internal/cli"
 	"datamanager/internal/config"
 	"datamanager/internal/downloader"
 	"datamanager/internal/process"
@@ -24,7 +28,7 @@ var trayIcon []byte
 //go:embed assets/catalog.default.json
 var defaultCatalogJSON []byte
 
-const appVersion = "0.6.0"
+const appVersion = "1.0.0"
 const mainWindowTitle = "DataManager - 绿色数据库与缓存服务管家"
 
 func init() {
@@ -37,6 +41,10 @@ func init() {
 
 func main() {
 	paths := config.ResolveAppPaths()
+	if len(os.Args) > 1 && (os.Args[1] == "cli" || os.Args[1] == "ctl") {
+		os.Exit(cli.RunCLI(paths, os.Args[2:]))
+	}
+
 	settingsStore, err := config.NewSettingsStore(paths)
 	if err != nil {
 		log.Fatalf("init settings store failed: %v", err)
@@ -48,6 +56,10 @@ func main() {
 	groupsStore, err := config.NewGroupsStore(paths)
 	if err != nil {
 		log.Fatalf("init groups store failed: %v", err)
+	}
+	policyStore, err := config.NewBackupPoliciesStore(paths)
+	if err != nil {
+		log.Fatalf("init backup policies store failed: %v", err)
 	}
 	catalogStore, err := catalog.NewStore(paths, defaultCatalogJSON)
 	if err != nil {
@@ -71,6 +83,20 @@ func main() {
 	instanceService := service.NewInstanceService(paths, instancesStore, settingsStore, procMgr, onListChanged)
 	groupService := service.NewGroupService(groupsStore, instancesStore, instanceService, procMgr, onListChanged)
 	backupService := service.NewBackupService(paths, instancesStore, settingsStore, procMgr)
+	service.AttachPolicyStore(backupService, policyStore)
+	service.AttachBeforeStopHook(instanceService, backupService.OnBeforeStop)
+	schedCtx, schedCancel := context.WithCancel(context.Background())
+	defer schedCancel()
+	service.StartBackupScheduler(schedCtx, backupService)
+
+	controlSrv, ctrlErr := cli.StartControlServer(paths, cli.ControlDeps{
+		Instances: instanceService,
+		Groups:    groupService,
+		Backups:   backupService,
+	})
+	if ctrlErr == nil {
+		defer controlSrv.Close()
+	}
 	catalogService := service.NewCatalogService(paths, catalogStore, settingsStore, instancesStore, onListChanged, func(ev downloader.ProgressEvent) {
 		if emitProgressFn != nil {
 			emitProgressFn(ev)
@@ -105,11 +131,11 @@ func main() {
 
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            mainWindowTitle,
-		Width:            1160,
-		Height:           760,
-		MinWidth:         920,
-		MinHeight:        620,
-		BackgroundColour: application.NewRGB(24, 24, 28),
+		Width:            1360,
+		Height:           820,
+		MinWidth:         980,
+		MinHeight:        660,
+		BackgroundColour: application.NewRGB(43, 45, 48),
 		URL:              "/",
 	})
 
@@ -245,6 +271,11 @@ func main() {
 			app.Event.Emit("app:close-requested", instanceService.RunningCount())
 		}
 	})
+
+	go func() {
+		time.Sleep(450 * time.Millisecond)
+		service.AutoStartGroups(groupService)
+	}()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
