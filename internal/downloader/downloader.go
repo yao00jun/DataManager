@@ -22,17 +22,17 @@ const DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 
 // ProgressEvent reports real-time download and extraction progress to the UI.
 type ProgressEvent struct {
-	TaskID      string  `json:"taskId"`
-	CatalogID   string  `json:"catalogId"`
-	Name        string  `json:"name"`
-	InstallDir  string  `json:"installDir"`
-	Stage       string  `json:"stage"` // "downloading" | "verifying" | "extracting" | "registering" | "completed" | "failed" | "cancelled"
-	Downloaded  int64   `json:"downloaded"`
-	TotalBytes  int64   `json:"totalBytes"`
-	Percent     float64 `json:"percent"`
-	SpeedBytes  int64   `json:"speedBytes"`
-	Message     string  `json:"message"`
-	Error       string  `json:"error"`
+	TaskID     string  `json:"taskId"`
+	CatalogID  string  `json:"catalogId"`
+	Name       string  `json:"name"`
+	InstallDir string  `json:"installDir"`
+	Stage      string  `json:"stage"` // "downloading" | "verifying" | "extracting" | "registering" | "completed" | "failed" | "cancelled"
+	Downloaded int64   `json:"downloaded"`
+	TotalBytes int64   `json:"totalBytes"`
+	Percent    float64 `json:"percent"`
+	SpeedBytes int64   `json:"speedBytes"`
+	Message    string  `json:"message"`
+	Error      string  `json:"error"`
 }
 
 // NewHTTPClient creates an HTTP client configured according to ProxyConfig.

@@ -393,8 +393,9 @@ func (s *InstanceService) OpenInstanceClientCLI(id string) error {
 	if err != nil {
 		return err
 	}
+	extraEnv := resolveClientCLIExtraEnv(existing, resolved)
 
-	cmd := buildWindowsClientCLICmd(workDir, args)
+	cmd := buildWindowsClientCLICmdWithEnv(workDir, args, extraEnv)
 	return cmd.Start()
 }
 
@@ -530,9 +531,6 @@ func resolveClientCLIArgs(existing config.ServiceInstance, resolved adapter.Reso
 			return "", nil, fmt.Errorf("未找到 redis-cli.exe 客户端: %s", cliExe)
 		}
 		args := []string{"redis-cli.exe", "-h", "127.0.0.1", "-p", strconv.Itoa(existing.Port)}
-		if form, fErr := adapter.ReadFormConfig(resolved); fErr == nil && form.RequirePass != "" {
-			args = append(args, "-a", form.RequirePass)
-		}
 		return workDir, args, nil
 	case "nginx", "apache", "tomcat":
 		return "", nil, fmt.Errorf("Web 服务器无需数据库 CLI，请点击卡片上的「打开访问」在浏览器中打开，或使用「环境终端」")
@@ -551,13 +549,30 @@ func buildWindowsTerminalCmd(workDir string) *exec.Cmd {
 	return cmd
 }
 
+func resolveClientCLIExtraEnv(existing config.ServiceInstance, resolved adapter.ResolvedInstance) []string {
+	if existing.Engine != "redis" {
+		return nil
+	}
+	if form, err := adapter.ReadFormConfig(resolved); err == nil && form.RequirePass != "" {
+		return []string{"REDISCLI_AUTH=" + form.RequirePass}
+	}
+	return nil
+}
+
 func buildWindowsClientCLICmd(workDir string, clientArgs []string) *exec.Cmd {
+	return buildWindowsClientCLICmdWithEnv(workDir, clientArgs, nil)
+}
+
+func buildWindowsClientCLICmdWithEnv(workDir string, clientArgs []string, extraEnv []string) *exec.Cmd {
 	escaped := make([]string, len(clientArgs))
 	for i, a := range clientArgs {
 		escaped[i] = syscall.EscapeArg(a)
 	}
 	cmd := exec.Command("cmd.exe")
 	cmd.Dir = workDir
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow: true,
 		CmdLine:    fmt.Sprintf(`cmd.exe /c start "DataManager CLI" cmd.exe /K %s`, strings.Join(escaped, " ")),
@@ -613,16 +628,55 @@ func (s *InstanceService) notifyListChanged() {
 	}
 }
 
+func evalPathFollowParent(p string) string {
+	cleaned := filepath.Clean(strings.TrimSpace(p))
+	if cleaned == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+		return filepath.Clean(resolved)
+	}
+	parent := filepath.Dir(cleaned)
+	if parent != cleaned {
+		if resolvedParent, err := filepath.EvalSymlinks(parent); err == nil {
+			return filepath.Clean(filepath.Join(resolvedParent, filepath.Base(cleaned)))
+		}
+	}
+	return cleaned
+}
+
 func ensureSafeDeleteDir(appRoot, target string) error {
-	cleaned := filepath.Clean(target)
-	if cleaned == "" || cleaned == "." || cleaned == string(filepath.Separator) {
-		return fmt.Errorf("拒绝删除危险路径: %s", target)
+	cleaned := filepath.Clean(strings.TrimSpace(target))
+	if cleaned == "" || cleaned == "." || cleaned == ".." || cleaned == string(filepath.Separator) || !filepath.IsAbs(cleaned) {
+		return fmt.Errorf("拒绝删除危险或非绝对路径: %s", target)
 	}
-	if filepath.VolumeName(cleaned)+string(filepath.Separator) == cleaned {
-		return fmt.Errorf("拒绝删除磁盘根目录: %s", cleaned)
+	resolvedTarget := evalPathFollowParent(cleaned)
+	resolvedAppRoot := evalPathFollowParent(appRoot)
+
+	vol := filepath.VolumeName(resolvedTarget)
+	if vol != "" && (strings.EqualFold(resolvedTarget, vol) || strings.EqualFold(resolvedTarget, vol+string(filepath.Separator))) {
+		return fmt.Errorf("拒绝删除磁盘根目录或共享根目录: %s", resolvedTarget)
 	}
-	if strings.EqualFold(cleaned, filepath.Clean(appRoot)) {
-		return fmt.Errorf("拒绝删除软件主目录: %s", cleaned)
+	if strings.EqualFold(resolvedTarget, resolvedAppRoot) {
+		return fmt.Errorf("拒绝删除软件主目录: %s", resolvedTarget)
+	}
+	if resolvedAppRoot != "" && isSubPath(resolvedTarget, resolvedAppRoot) {
+		return fmt.Errorf("拒绝删除软件主目录的上级祖先目录: %s", resolvedTarget)
+	}
+
+	protected := make([]string, 0, 8)
+	for _, envKey := range []string{"SystemRoot", "WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "USERPROFILE"} {
+		if val := strings.TrimSpace(os.Getenv(envKey)); val != "" {
+			protected = append(protected, evalPathFollowParent(val))
+		}
+	}
+	if home := strings.TrimSpace(os.Getenv("USERPROFILE")); home != "" {
+		protected = append(protected, evalPathFollowParent(filepath.Dir(home)))
+	}
+	for _, p := range protected {
+		if p != "" && (strings.EqualFold(resolvedTarget, p) || isSubPath(resolvedTarget, p)) {
+			return fmt.Errorf("拒绝删除系统或用户关键目录: %s", resolvedTarget)
+		}
 	}
 	return nil
 }

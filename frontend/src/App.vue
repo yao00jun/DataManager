@@ -3,19 +3,14 @@ import { computed, h, onMounted, onUnmounted, ref, type Component } from 'vue'
 import {
   NAlert,
   NButton,
-  NCard,
   NCheckbox,
   NConfigProvider,
-  NEmpty,
   NGlobalStyle,
   NIcon,
-  NLayout,
-  NLayoutContent,
-  NLayoutHeader,
-  NLayoutSider,
   NMenu,
   NMessageProvider,
   NModal,
+  NPopover,
   NSpace,
   NTag,
   NText,
@@ -37,7 +32,6 @@ import {
   SunnyOutline,
   TerminalOutline,
 } from '@vicons/ionicons5'
-import { NPopover } from 'naive-ui'
 import { Events } from '@wailsio/runtime'
 import type { ProgressEvent } from '../bindings/datamanager/internal/downloader/models'
 import type { LogBatchPayload, RuntimeState } from '../bindings/datamanager/internal/process/models'
@@ -85,28 +79,44 @@ const navTitles: Record<NavKey, string> = {
 }
 
 async function handleToggleQuickTheme() {
-  const nextTheme = appStore.effectiveDark ? 'islands-light' : 'islands-dark'
-  await settingsStore.patchSettings({ theme: nextTheme })
+  const id = appStore.activePreset.id
+  let nextTheme: string
+  if (id === 'islands-dark') nextTheme = 'islands-light'
+  else if (id === 'islands-light') nextTheme = 'islands-dark'
+  else if (id === 'catppuccin-mocha') nextTheme = 'catppuccin-latte'
+  else if (id === 'catppuccin-latte') nextTheme = 'catppuccin-mocha'
+  else nextTheme = appStore.effectiveDark ? 'fluent-light' : 'fluent-dark'
+  try {
+    await settingsStore.patchSettings({ theme: nextTheme })
+  } catch (err) {
+    console.error('toggle theme failed:', err)
+  }
 }
 
 async function handleStopAll() {
   stoppingAll.value = true
   try {
     await instancesStore.stopAllInstances()
+  } catch (err) {
+    console.error('stop all instances failed:', err)
   } finally {
     stoppingAll.value = false
   }
 }
 
 async function handleCloseChoice(action: 'minimize_tray' | 'stop_and_quit') {
-  if (rememberCloseChoice.value) {
-    await settingsStore.patchSettings({ closeBehavior: action })
-  }
-  rememberCloseChoice.value = false
-  if (action === 'minimize_tray') {
-    await appStore.hideToTray()
-  } else {
-    await appStore.quitApp()
+  try {
+    if (rememberCloseChoice.value) {
+      await settingsStore.patchSettings({ closeBehavior: action })
+    }
+    rememberCloseChoice.value = false
+    if (action === 'minimize_tray') {
+      await appStore.hideToTray()
+    } else {
+      await appStore.quitApp()
+    }
+  } catch (err) {
+    console.error('close action failed:', err)
   }
 }
 
@@ -117,12 +127,40 @@ function handleGlobalKeydown(ev: KeyboardEvent) {
   }
 }
 
+const cleanupFns: Array<() => void> = []
+
 onMounted(async () => {
   window.addEventListener('keydown', handleGlobalKeydown)
   const media = window.matchMedia('(prefers-color-scheme: dark)')
-  media.addEventListener('change', (ev) => {
+  const handleMediaChange = (ev: MediaQueryListEvent) => {
     appStore.systemPrefersDark = ev.matches
-  })
+  }
+  media.addEventListener('change', handleMediaChange)
+  cleanupFns.push(() => media.removeEventListener('change', handleMediaChange))
+
+  cleanupFns.push(
+    Events.On('app:close-requested', (ev: { data: number }) => {
+      closeRunningCount.value = typeof ev.data === 'number' ? ev.data : instancesStore.runningCount
+      rememberCloseChoice.value = false
+      appStore.showCloseModal = true
+    }),
+    Events.On('instance:status', (ev: { data: RuntimeState }) => {
+      if (ev?.data) {
+        instancesStore.applyRuntimeState(ev.data)
+        void groupsStore.loadGroups()
+      }
+    }),
+    Events.On('instance:log', (ev: { data: LogBatchPayload }) => {
+      if (ev?.data) {
+        logsStore.appendBatch(ev.data)
+      }
+    }),
+    Events.On('download:progress', (ev: { data: ProgressEvent }) => {
+      if (ev?.data) {
+        catalogStore.applyProgress(ev.data)
+      }
+    })
+  )
 
   await Promise.all([
     appStore.loadAppInfo(),
@@ -131,35 +169,14 @@ onMounted(async () => {
     groupsStore.loadGroups(),
     catalogStore.loadCatalog(),
   ])
-
-  Events.On('app:close-requested', (ev: { data: number }) => {
-    closeRunningCount.value = typeof ev.data === 'number' ? ev.data : instancesStore.runningCount
-    rememberCloseChoice.value = false
-    appStore.showCloseModal = true
-  })
-
-  Events.On('instance:status', (ev: { data: RuntimeState }) => {
-    if (ev?.data) {
-      instancesStore.applyRuntimeState(ev.data)
-      void groupsStore.loadGroups()
-    }
-  })
-
-  Events.On('instance:log', (ev: { data: LogBatchPayload }) => {
-    if (ev?.data) {
-      logsStore.appendBatch(ev.data)
-    }
-  })
-
-  Events.On('download:progress', (ev: { data: ProgressEvent }) => {
-    if (ev?.data) {
-      catalogStore.applyProgress(ev.data)
-    }
-  })
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  while (cleanupFns.length > 0) {
+    const fn = cleanupFns.pop()
+    fn?.()
+  }
 })
 </script>
 
@@ -199,7 +216,7 @@ onUnmounted(() => {
                   <MoonOutline v-else />
                 </n-icon>
               </template>
-              {{ appStore.effectiveDark ? '切换 Islands 浅色' : '切换 Islands 深色' }}
+              {{ appStore.effectiveDark ? '切换浅色外观' : '切换深色外观' }}
             </n-button>
             <n-button block secondary size="small" @click="appStore.hideToTray">
               隐藏到系统托盘
@@ -220,7 +237,7 @@ onUnmounted(() => {
                 {{ navTitles[appStore.activeNav] }}
               </span>
               <n-tag size="small" :bordered="false" type="info">
-                v{{ appStore.appInfo?.version || '1.1.0' }}
+                v{{ appStore.appInfo?.version || '1.2.0' }}
               </n-tag>
             </n-space>
 

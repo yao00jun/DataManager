@@ -54,7 +54,7 @@ export function OpenDirectory(dirPath: string): $CancellablePromise<void> {
 }
 
 /**
- * OpenExternalURL opens a trusted URL in the default Windows browser.
+ * OpenExternalURL opens a trusted http/https URL in the default Windows browser.
  */
 export function OpenExternalURL(rawURL: string): $CancellablePromise<void> {
     return $Call.ByID(883310490, rawURL);

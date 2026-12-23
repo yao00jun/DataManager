@@ -101,13 +101,18 @@ async function loadBundle(id: string) {
   loading.value = true
   try {
     const bundle = await instancesStore.getInstanceConfig(id)
+    if (props.instance?.id !== id) return
     configPath.value = bundle.configPath
     rawContent.value = bundle.raw
     Object.assign(form, bundle.form)
   } catch (err) {
-    message.error(`加载配置失败: ${err instanceof Error ? err.message : String(err)}`)
+    if (props.instance?.id === id) {
+      message.error(`加载配置失败: ${err instanceof Error ? err.message : String(err)}`)
+    }
   } finally {
-    loading.value = false
+    if (props.instance?.id === id || !props.show) {
+      loading.value = false
+    }
   }
 }
 
@@ -171,8 +176,12 @@ async function handleRestartNow() {
 
 async function handleCopyConn() {
   if (!props.instance?.connectionString) return
-  await navigator.clipboard.writeText(props.instance.connectionString)
-  message.success('已复制连接串')
+  try {
+    await navigator.clipboard.writeText(props.instance.connectionString)
+    message.success('已复制连接串')
+  } catch (err) {
+    message.error(`复制失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 </script>
 

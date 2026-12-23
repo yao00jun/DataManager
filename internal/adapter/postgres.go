@@ -35,9 +35,9 @@ func (a *PostgresAdapter) EnsureInitialized(ctx context.Context, inst ResolvedIn
 		return false, nil
 	}
 
-	// Clean any partial remnants from a previously aborted initdb run so initdb sees an empty data dir.
+	// Refuse to wipe non-empty uninitialized directories automatically to prevent accidental user data loss.
 	if entries, err := os.ReadDir(inst.ResolvedDataPath); err == nil && len(entries) > 0 {
-		_ = os.RemoveAll(inst.ResolvedDataPath)
+		return false, fmt.Errorf("检测到 PostgreSQL 数据目录非空且未包含 PG_VERSION 标记，为避免误删已有文件已中止自动初始化；请先手动清空或指定空目录: %s", inst.ResolvedDataPath)
 	}
 	if err := config.EnsureDir(inst.ResolvedDataPath); err != nil {
 		return false, err

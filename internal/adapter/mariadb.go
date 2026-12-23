@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"datamanager/internal/config"
 	"golang.org/x/sys/windows"
 )
 
@@ -34,9 +33,9 @@ func (a *MariaDBAdapter) EnsureInitialized(ctx context.Context, inst ResolvedIns
 		return false, nil
 	}
 
-	// Clean any partial leftovers from an aborted initialization attempt.
+	// Refuse to wipe non-empty uninitialized directories automatically to prevent accidental user data loss.
 	if entries, err := os.ReadDir(inst.ResolvedDataPath); err == nil && len(entries) > 0 {
-		_ = os.RemoveAll(inst.ResolvedDataPath)
+		return false, fmt.Errorf("检测到 MariaDB 数据目录非空且未包含初始化标记（mysql / ibdata1），为避免误删已有文件已中止自动初始化；请先手动清空或指定空目录: %s", inst.ResolvedDataPath)
 	}
 
 	if err := a.PrepareConfigBeforeStart(inst); err != nil {
@@ -130,15 +129,23 @@ func (a *MariaDBAdapter) GracefulStop(ctx context.Context, inst ResolvedInstance
 	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(
-		stopCtx,
-		adminExe,
+	args := make([]string, 0, 8)
+	if inst.DefaultPassword != "" {
+		extraFile, cleanup, err := createTempMySQLAuthFile(inst.DefaultPassword)
+		if err == nil {
+			defer cleanup()
+			args = append(args, "--defaults-extra-file="+extraFile)
+		}
+	}
+	args = append(args,
 		"--protocol=TCP",
 		"-h", "127.0.0.1",
 		"-P", strconv.Itoa(inst.Port),
 		"-u", "root",
 		"shutdown",
 	)
+
+	cmd := exec.CommandContext(stopCtx, adminExe, args...)
 	cmd.Dir = inst.ResolvedInstallPath
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
@@ -156,6 +163,5 @@ func (a *MariaDBAdapter) GracefulStop(ctx context.Context, inst ResolvedInstance
 	if logFn != nil {
 		logFn("info", fmt.Sprintf("已发送 %s shutdown 优雅关闭指令", filepath.Base(adminExe)))
 	}
-	_ = config.CurrentInstancesSchemaVersion
 	return nil
 }

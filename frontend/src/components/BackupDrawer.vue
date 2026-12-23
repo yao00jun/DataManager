@@ -165,8 +165,13 @@ async function fetchMySQLDBs(manual = false) {
 
 watch(
   () => [props.show, props.instance?.id] as const,
-  async ([visible, id]) => {
+  async ([visible, id], _prev, onCleanup) => {
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
     if (!visible || !id || !props.instance) return
+    const currentInst = props.instance
     activeTab.value = 'export'
     dbList.value = []
     systemDBs.value = []
@@ -174,16 +179,27 @@ watch(
     dbLoadError.value = ''
     exportForm.databases = []
     backupStore.clearFiles()
-    scopeName.value = await backupStore.getScopeName(props.instance.id)
-    const defDir = await backupStore.loadDefaultDir()
-    if (!exportForm.outputDir) {
-      exportForm.outputDir = defDir
-    }
-    await refreshBackupFiles()
-    const pol = await backupStore.getBackupPolicy(props.instance.id)
-    Object.assign(policyForm, pol)
-    if (isSQLEngine(props.instance.engine) && isRunning.value) {
-      void fetchMySQLDBs(false)
+    try {
+      const nextScope = await backupStore.getScopeName(currentInst.id)
+      if (stale) return
+      scopeName.value = nextScope
+      const defDir = await backupStore.loadDefaultDir()
+      if (stale) return
+      if (!exportForm.outputDir) {
+        exportForm.outputDir = defDir
+      }
+      await refreshBackupFiles()
+      if (stale) return
+      const pol = await backupStore.getBackupPolicy(currentInst.id)
+      if (stale) return
+      Object.assign(policyForm, pol)
+      if (isSQLEngine(currentInst.engine) && isRunning.value) {
+        void fetchMySQLDBs(false)
+      }
+    } catch (err) {
+      if (!stale) {
+        message.error(`加载备份信息失败: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
   }
 )
@@ -645,7 +661,7 @@ async function handleDeleteFile(rec: BackupRecord) {
                   </n-popconfirm>
                   <n-popconfirm @positive-click="handleDeleteFile(rec)">
                     <template #trigger>
-                      <n-button size="tiny" tertiary type="error">
+                      <n-button size="tiny" tertiary type="error" title="删除备份文件" aria-label="删除备份文件">
                         <template #icon><n-icon><TrashOutline /></n-icon></template>
                       </n-button>
                     </template>

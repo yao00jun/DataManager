@@ -22,7 +22,7 @@ import {
   type ThemeRadiusMode,
 } from '../themes/presets'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     compact?: boolean
   }>(),
@@ -87,12 +87,12 @@ async function handleCustomColorInput(ev: Event) {
 async function handleResetAppearance() {
   try {
     await settingsStore.patchSettings({
-      theme: 'islands-dark',
+      theme: 'fluent-dark',
       themeAccent: '',
       themeRadius: 'islands',
       themeDensity: 'comfortable',
     })
-    message.success('已恢复 IntelliJ Islands Dark 默认外观')
+    message.success('已恢复 Win11 Fluent Dark 默认外观')
   } catch (err) {
     message.error(`恢复外观失败: ${err instanceof Error ? err.message : String(err)}`)
   }
@@ -109,7 +109,7 @@ async function handleResetAppearance() {
           :secondary="currentThemeSetting !== 'auto'"
           @click="selectTheme('auto')"
         >
-          跟随系统明暗（Islands）
+          跟随系统明暗（Fluent）
         </n-button>
         <n-text depth="3" style="font-size: 12px">
           当前生效：<strong>{{ appStore.activePreset.name }}</strong>
@@ -135,6 +135,7 @@ async function handleResetAppearance() {
         type="button"
         class="dm-preset-card"
         :class="{ 'is-active': currentThemeSetting === preset.id }"
+        :aria-pressed="currentThemeSetting === preset.id"
         @click="selectTheme(preset.id)"
       >
         <!-- Mini Islands UI Preview -->
@@ -235,6 +236,8 @@ async function handleResetAppearance() {
                   type="button"
                   class="dm-swatch-btn"
                   :class="{ 'is-selected': currentAccent === sw.value }"
+                  :aria-label="sw.label"
+                  :aria-pressed="currentAccent === sw.value"
                   :style="{
                     background: sw.value
                       ? sw.value

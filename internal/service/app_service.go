@@ -2,10 +2,12 @@ package service
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"datamanager/internal/config"
 	"datamanager/internal/winutil"
@@ -187,10 +189,18 @@ func (s *AppService) DetectJavaJDKs(configuredJavaHome string) []winutil.JDKInfo
 	return winutil.DetectJDKs(configuredJavaHome)
 }
 
-// OpenExternalURL opens a trusted URL in the default Windows browser.
+// OpenExternalURL opens a trusted http/https URL in the default Windows browser.
 func (s *AppService) OpenExternalURL(rawURL string) error {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return fmt.Errorf("无效的 URL: %w", err)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("仅允许在浏览器中打开 http/https 链接")
+	}
 	if s.controller != nil && s.controller.app != nil {
-		return s.controller.app.Browser.OpenURL(rawURL)
+		return s.controller.app.Browser.OpenURL(parsed.String())
 	}
 	return fmt.Errorf("application runtime not ready")
 }

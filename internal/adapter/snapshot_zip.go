@@ -150,7 +150,12 @@ func RestoreDirectoryFromZip(zipPath string, dstDir string) error {
 	}()
 
 	prefix := stagingDir + string(os.PathSeparator)
+	const maxRestoreBytes int64 = 8 << 30 // 8 GiB cap
+	var totalWritten int64
 	for _, entry := range zr.File {
+		if entry.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("拒绝还原包含符号链接的快照条目: %s", entry.Name)
+		}
 		rel := filepath.FromSlash(strings.TrimLeft(entry.Name, "/\\"))
 		if rel == "" || rel == "." {
 			continue
@@ -170,6 +175,10 @@ func RestoreDirectoryFromZip(zipPath string, dstDir string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
+		remaining := maxRestoreBytes - totalWritten
+		if remaining <= 0 {
+			return fmt.Errorf("快照归档解压体积超出安全上限（8 GiB）")
+		}
 		rc, err := entry.Open()
 		if err != nil {
 			return err
@@ -179,12 +188,19 @@ func RestoreDirectoryFromZip(zipPath string, dstDir string) error {
 			_ = rc.Close()
 			return err
 		}
-		_, copyErr := io.Copy(out, rc)
-		_ = out.Close()
+		n, copyErr := io.Copy(out, io.LimitReader(rc, remaining+1))
+		closeErr := out.Close()
 		_ = rc.Close()
 		if copyErr != nil {
 			return copyErr
 		}
+		if n > remaining {
+			return fmt.Errorf("快照归档解压体积超出安全上限（8 GiB）")
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		totalWritten += n
 	}
 
 	rollbackDir := filepath.Join(parentDir, ".dm-restore-prev-"+stamp)

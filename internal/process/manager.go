@@ -132,9 +132,10 @@ func (m *ProcessManager) Start(
 		pidFile: inst.PidFilePath,
 	}
 	m.procs[inst.ID] = entry
+	initState := entry.state
 	m.mu.Unlock()
 
-	m.emitStatus(entry.state)
+	m.emitStatus(initState)
 	m.notifyChange()
 
 	fail := func(cause error) (bool, error) {
@@ -180,6 +181,13 @@ func (m *ProcessManager) Start(
 	cmd, err := adp.BuildStartCmd(inst)
 	if err != nil {
 		return fail(err)
+	}
+
+	m.mu.RLock()
+	stillStarting := entry.state.Status == StatusStarting
+	m.mu.RUnlock()
+	if !stillStarting {
+		return initializedNow, fmt.Errorf("启动已被中止")
 	}
 
 	stdoutWriter := m.logHub.NewStreamWriter(inst.ID, "service")
@@ -272,19 +280,23 @@ func (m *ProcessManager) Start(
 	for {
 		select {
 		case <-exitCh:
+			m.mu.RLock()
+			wErr := entry.exitErr
+			curStatus := entry.state.Status
+			m.mu.RUnlock()
+			if curStatus == StatusStopping || curStatus == StatusStopped {
+				return initializedNow, fmt.Errorf("服务在启动过程中已被停止")
+			}
 			recent := m.logHub.LastLines(inst.ID, 6)
 			tailHint := ""
 			if len(recent) > 0 {
 				tailHint = "；最近日志：" + strings.Join(recent, " | ")
 			}
-			m.mu.RLock()
-			wErr := entry.exitErr
-			m.mu.RUnlock()
 			vcHint := ""
 			if wErr != nil && (strings.Contains(wErr.Error(), "-1073741515") || strings.Contains(strings.ToLower(wErr.Error()), "c0000135")) {
 				vcHint = "（检测到 DLL 缺失退出码，可能缺少 VC++ 运行库，请前往“设置中心 → 环境自检”安装）"
 			}
-			return fail(fmt.Errorf("服务启动后立即退出 (%v)%s%s", wErr, vcHint, tailHint))
+			return fail(fmt.Errorf("服务启动后立即退出 (%w)%s%s", wErr, vcHint, tailHint))
 
 		case <-ctx.Done():
 			_ = m.Stop(context.Background(), inst, adp)
@@ -297,6 +309,10 @@ func (m *ProcessManager) Start(
 		case <-ticker.C:
 			if err := adp.CheckReady(ctx, inst); err == nil {
 				m.mu.Lock()
+				if entry.state.Status != StatusStarting {
+					m.mu.Unlock()
+					return initializedNow, fmt.Errorf("服务在就绪前已被停止")
+				}
 				entry.state.Status = StatusRunning
 				entry.state.StartedAt = time.Now().Format(time.RFC3339)
 				entry.state.LastError = ""
@@ -416,4 +432,3 @@ func (m *ProcessManager) notifyChange() {
 		fn()
 	}
 }
-

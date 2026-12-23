@@ -2,16 +2,16 @@
 
 > **项目定位**：Windows 绿色便携版开源数据库与缓存服务管家（Wails v3 + Go + Vue 3 + Naive UI）  
 > **关联文档**：[需求文档 PRD.md](./PRD.md) · [技术规格 SPEC.md](./SPEC.md)  
-> **当前阶段**：**`v1.1.0`（`M16` Web 服务器扩展：Nginx / Apache / Tomcat）已完成全量验收并封版归档！**  
-> **最后更新**：2026-12-07 00:37
+> **当前阶段**：**`v1.2.0`（`M17` Win11 Fluent UI 改版与谷歌开发规范全量安全并发加固）已完成全量验收并封版归档！**  
+> **最后更新**：2026-12-23 23:45
 
 ---
 
 ## 1. 当前指针（Next Action）
 
-- **当前状态**：`M16（v1.1.0）` 全量任务与真机验收均已通过，版本已升级至 `1.1.0` 并打上 `v1.1.0` Git 归档标签。
-- **当前下一步**：可在当前 `v1.1.0` 稳定基线上按需开启下一阶段特性演进。
-- **已核查最终测试基线**：`vue-tsc` + `vite build` 通过、`go test -count=1 ./...` 全部 8 个 Go 包通过、`wails3 build` 产出 `v1.1.0` 版 [datamanager.exe](file:///E:/WorkSpace/DataManager/bin/datamanager.exe)。
+- **当前状态**：`M17（v1.2.0）` 全量任务与真机验收均已通过，版本已升级至 `1.2.0`，完成 Git `v1.2.0` 标签及 `release/` 双包归档。
+- **当前下一步**：可在当前 `v1.2.0` 稳定基线上按需开启下一阶段特性演进。
+- **已核查最终测试基线**：`gofmt` 零偏差、`go vet ./...` 零告警、严格模式 `vue-tsc` + `vite build` 通过、`go test -count=1 ./...` 全部 8 个 Go 包通过、`wails3 build` 产出 `v1.2.0` 版 [datamanager.exe](file:///E:/WorkSpace/DataManager/bin/datamanager.exe)。
 
 ---
 
@@ -43,6 +43,7 @@
 | **M14** | `Ctrl+K` 命令面板与外部直连 | 键盘命令中心、常见桌面数据库客户端探测与直连打开 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M15** | 轻量 CLI、自拉起与源测速 | `cli` 命令行控制、启动自动拉起服务组、软件仓库镜像延迟测速 | ✅ 已完成 | 100% | 全量单测 + `wails3 build` + 驾驶员真机全部验收通过 |
 | **M16** | Web 服务器扩展与细节优化 | Nginx / Apache / Tomcat 适配器、JDK 探测、Apache24 解压提级及分类筛选 | ✅ 已完成 | 100% | 全量 8 个 Go 包单测、`vue-tsc`、`wails3 build` 与驾驶员真机验收全部通过 |
+| **M17** | Win11 Fluent UI 改版与谷歌规范加固 | Win11 Fluent 深浅主题、双列精简卡片+更多菜单、4 批安全/并发/TS 严格加固 | ✅ 已完成 | 100% | `gofmt` + `go vet` + 8 包单测 + 严格 `vue-tsc` + `wails3 build` + 驾驶员真机验收全部通过 |
 
 ---
 
@@ -217,3 +218,12 @@
 - [x] **M16.3 Nginx / Apache / Tomcat 三引擎适配器 (`internal/adapter/`)**：已实现目录识别、配置读取/改写（正斜杠 / `SRVROOT` / `server.xml` 双端口）、优雅停机、Web 地址生成及单测
 - [x] **M16.4 服务层、仓库清单与 CLI/备份协同 (`catalog.default.json`, `service/`)**：已录入 5 个已验证官方绿色包源；补齐 `.zip` 站点目录备份与 Tomcat 克隆双端口避让逻辑
 - [x] **M16.5 两级分类筛选与前端交互升级 (`frontend/src/`)**：已升级「全部类别 / 数据库与存储 / Web 服务器」两级筛选、卡片「打开访问」与「站点目录」、设置页 JDK 绑定，全量测试、`wails3 build` 与驾驶员真机验收均已通过，已封版归档 `v1.1.0`
+
+---
+
+## 13. v1.2.0 迭代阶段：M17 Win11 Fluent UI 改版与谷歌规范全量加固
+
+- [x] **M17.1 Win11 Fluent 深浅双主题与双列精简卡片 (`presets.ts`, `theme.css`, `ServicesView.vue`, `settings.go`)**：新增 `Win11 Fluent Dark / Light` 预设与微透层次，重构服务管理主面板为双列轻量卡片并将次高频操作收进「⋯ 更多」菜单，完整保留进程资源监控与服务组
+- [x] **M17.2 安全防线与防误删数据修复**：Redis CLI 改用 `REDISCLI_AUTH` 环境变量、`DeleteBackupFile` 目录白名单校验、`ensureSafeDeleteDir` 祖先与系统目录保护、MariaDB/PG 禁自动清空非空目录、SQL 备份库名校验与外链/Tomcat 路径校验
+- [x] **M17.3 并发竞态、CPU 溢出与优雅停机修复**：`JobHandle` 加锁、`Filetime` CPU 耗时换算修复溢出、`LogHub` 超长行防死锁、MySQL/MariaDB 改密后优雅停机、Store/Controller/`main.go` 并发加固
+- [x] **M17.4 前端工程严格化与全仓扫尾**：收紧 `tsconfig.json` 并清理 9 处死符号、修复分类筛选重置 Bug 与 `App.vue` 监听泄漏、补齐异步 `watch` 竞态与无障碍标签、CLI 转发防重复备份、Zip-bomb/软链接防护、JDK 数字排序与全仓 `gofmt`；驾驶员已真机验收通过并封版归档 `v1.2.0`

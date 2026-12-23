@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -307,7 +308,7 @@ func (s *CatalogService) StartInstall(req InstallPackageRequest) (string, error)
 	s.mu.Unlock()
 	s.emitProgress(initial)
 
-	go s.runInstallTask(ctx, taskID, item, name, resolvedInstall, resolvedData, port, bindAddr)
+	go s.runInstallTask(ctx, cancel, taskID, item, name, resolvedInstall, resolvedData, port, bindAddr)
 	return taskID, nil
 }
 
@@ -337,6 +338,7 @@ func (s *CatalogService) ListTasks() []downloader.ProgressEvent {
 
 func (s *CatalogService) runInstallTask(
 	ctx context.Context,
+	cancel context.CancelFunc,
 	taskID string,
 	item catalog.Item,
 	name string,
@@ -345,15 +347,21 @@ func (s *CatalogService) runInstallTask(
 	port int,
 	bindAddr string,
 ) {
+	defer cancel()
 	isExePkg := isSingleExePackage(item)
 	downloadExt := ".zip"
 	if isExePkg {
 		downloadExt = ".exe"
 	}
 	dlPath := filepath.Join(s.paths.DownloadsDir, taskID+downloadExt)
+	installSucceeded := false
+	installTouched := false
 	defer func() {
 		_ = os.Remove(dlPath)
 		_ = os.Remove(dlPath + ".tmp")
+		if installTouched && !installSucceeded {
+			_ = os.RemoveAll(resolvedInstall)
+		}
 	}()
 
 	updateProgress := func(ev downloader.ProgressEvent) {
@@ -432,6 +440,7 @@ func (s *CatalogService) runInstallTask(
 			Percent:    100,
 			Message:    "下载完成，正在校验并部署可执行文件...",
 		})
+		installTouched = true
 		if err := installSingleExe(dlPath, resolvedInstall, resolveSingleExeFilename(item)); err != nil {
 			failTask(err)
 			return
@@ -447,6 +456,7 @@ func (s *CatalogService) runInstallTask(
 			Message:    "下载完成，正在安全解压到目标目录...",
 		})
 
+		installTouched = true
 		if err := downloader.ExtractZipSafe(ctx, dlPath, resolvedInstall, item.StripTopDir); err != nil {
 			failTask(err)
 			return
@@ -489,6 +499,7 @@ func (s *CatalogService) runInstallTask(
 		failTask(fmt.Errorf("注册实例失败: %w", err))
 		return
 	}
+	installSucceeded = true
 
 	if s.onListChanged != nil {
 		s.onListChanged()
@@ -550,10 +561,39 @@ func installSingleExe(srcExePath string, installDir string, targetName string) e
 	if err := config.EnsureDir(installDir); err != nil {
 		return err
 	}
-	dst := filepath.Join(installDir, targetName)
-	data, err := os.ReadFile(srcExePath)
+	src, err := os.Open(srcExePath)
 	if err != nil {
-		return fmt.Errorf("读取已下载二进制失败: %w", err)
+		return fmt.Errorf("打开已下载二进制失败: %w", err)
 	}
-	return config.WriteFileAtomic(dst, data, 0o755)
+	defer src.Close()
+
+	dst := filepath.Join(installDir, targetName)
+	tmp, err := os.CreateTemp(installDir, ".dm-exe-*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建临时目标文件失败: %w", err)
+	}
+	tmpPath := tmp.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := io.Copy(tmp, src); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("写入二进制文件失败: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("落盘二进制文件失败: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("关闭临时文件失败: %w", err)
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return fmt.Errorf("部署可执行文件失败: %w", err)
+	}
+	cleanupTmp = false
+	return nil
 }

@@ -97,6 +97,14 @@ func TestBackupServiceListAndDeleteGuard(t *testing.T) {
 	if err := backupSvc.DeleteBackupFile(otherFile); err == nil {
 		t.Fatal("expected DeleteBackupFile to reject .txt file")
 	}
+	// Guard must refuse deleting backup-like files outside managed backup roots.
+	outsideZip := filepath.Join(t.TempDir(), "outside.zip")
+	if err := os.WriteFile(outsideZip, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := backupSvc.DeleteBackupFile(outsideZip); err == nil {
+		t.Fatal("expected DeleteBackupFile to reject file outside backup directory")
+	}
 	if err := backupSvc.DeleteBackupFile(m5File); err != nil {
 		t.Fatalf("DeleteBackupFile failed on .sql: %v", err)
 	}

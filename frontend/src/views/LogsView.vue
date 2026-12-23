@@ -67,10 +67,21 @@ function scrollToBottom() {
 
 watch(
   activeId,
-  async (id) => {
-    if (id) {
+  async (id, _prev, onCleanup) => {
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
+    if (!id) return
+    try {
       await logsStore.loadLogs(id)
-      scrollToBottom()
+      if (!stale) {
+        scrollToBottom()
+      }
+    } catch (err) {
+      if (!stale) {
+        message.error(`读取日志失败: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
   },
   { immediate: true }
@@ -90,14 +101,22 @@ async function handleCopyLogs() {
   const text = activeLines.value
     .map((l) => `[${l.timestamp}] [${l.source}] [${l.level.toUpperCase()}] ${l.message}`)
     .join('\n')
-  await navigator.clipboard.writeText(text)
-  message.success(`已复制 ${activeLines.value.length} 行日志`)
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success(`已复制 ${activeLines.value.length} 行日志`)
+  } catch (err) {
+    message.error(`复制日志失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 async function handleClear() {
   if (!activeId.value) return
-  await logsStore.clearLogs(activeId.value)
-  message.info('已清空当前日志缓冲')
+  try {
+    await logsStore.clearLogs(activeId.value)
+    message.info('已清空当前日志缓冲')
+  } catch (err) {
+    message.error(`清空日志失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 function lineColor(level: string): string {

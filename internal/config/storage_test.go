@@ -195,8 +195,8 @@ func TestSettingsThemeSanitizeAndMigration(t *testing.T) {
 		t.Fatalf("NewSettingsStore failed: %v", err)
 	}
 	got := store.Get()
-	if got.Theme != "islands-light" {
-		t.Fatalf("expected legacy light migrated to islands-light, got %q", got.Theme)
+	if got.Theme != "fluent-light" {
+		t.Fatalf("expected legacy light migrated to fluent-light, got %q", got.Theme)
 	}
 	if got.ThemeRadius != "islands" || got.ThemeDensity != "comfortable" {
 		t.Fatalf("expected default radius/density populated, got %q / %q", got.ThemeRadius, got.ThemeDensity)
@@ -222,7 +222,16 @@ func TestSettingsThemeSanitizeAndMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Save invalid fallback failed: %v", err)
 	}
-	if sanitized.Theme != "islands-dark" || sanitized.ThemeAccent != "" || sanitized.ThemeRadius != "islands" || sanitized.ThemeDensity != "comfortable" {
+	if sanitized.Theme != "fluent-dark" || sanitized.ThemeAccent != "" || sanitized.ThemeRadius != "islands" || sanitized.ThemeDensity != "comfortable" {
 		t.Fatalf("unexpected fallback sanitization: %+v", sanitized)
+	}
+
+	got.Theme = "fluent-light"
+	savedFluent, err := store.Save(got)
+	if err != nil {
+		t.Fatalf("Save fluent-light failed: %v", err)
+	}
+	if savedFluent.Theme != "fluent-light" {
+		t.Fatalf("expected fluent-light preserved, got %q", savedFluent.Theme)
 	}
 }

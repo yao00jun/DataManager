@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -121,10 +122,44 @@ func DetectJDKs(configuredJavaHome string) []JDKInfo {
 	}
 
 	sort.Slice(scannedList, func(i, j int) bool {
-		return scannedList[i].Version > scannedList[j].Version
+		return compareVersionDesc(scannedList[i].Version, scannedList[j].Version)
 	})
 	results = append(results, scannedList...)
 	return results
+}
+
+func compareVersionDesc(a, b string) bool {
+	pa := parseVersionNumbers(a)
+	pb := parseVersionNumbers(b)
+	maxLen := len(pa)
+	if len(pb) > maxLen {
+		maxLen = len(pb)
+	}
+	for i := 0; i < maxLen; i++ {
+		va, vb := 0, 0
+		if i < len(pa) {
+			va = pa[i]
+		}
+		if i < len(pb) {
+			vb = pb[i]
+		}
+		if va != vb {
+			return va > vb
+		}
+	}
+	return a > b
+}
+
+func parseVersionNumbers(v string) []int {
+	re := regexp.MustCompile(`\d+`)
+	matches := re.FindAllString(v, 6)
+	nums := make([]int, 0, len(matches))
+	for _, m := range matches {
+		if n, err := strconv.Atoi(m); err == nil {
+			nums = append(nums, n)
+		}
+	}
+	return nums
 }
 
 // ResolveEffectiveJavaHome picks configuredJavaHome if valid, otherwise the first detected local JDK.

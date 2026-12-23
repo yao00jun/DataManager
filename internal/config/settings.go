@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,19 +19,19 @@ type ProxyConfig struct {
 
 // Settings represents persisted global preferences stored in data/settings.json.
 type Settings struct {
-	SchemaVersion            int         `json:"schemaVersion"`
-	DefaultInstallDir        string      `json:"defaultInstallDir"`
-	DefaultBackupDir         string      `json:"defaultBackupDir"`
-	CloseBehavior            string      `json:"closeBehavior"` // "ask" | "minimize_tray" | "stop_and_quit"
-	Theme                    string      `json:"theme"`        // "auto" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
-	ThemeAccent              string      `json:"themeAccent"`  // optional "#RRGGBB", empty = preset default
-	ThemeRadius              string            `json:"themeRadius"`  // "sharp" | "islands" | "soft"
-	ThemeDensity             string            `json:"themeDensity"` // "compact" | "comfortable"
+	SchemaVersion            int               `json:"schemaVersion"`
+	DefaultInstallDir        string            `json:"defaultInstallDir"`
+	DefaultBackupDir         string            `json:"defaultBackupDir"`
+	CloseBehavior            string            `json:"closeBehavior"` // "ask" | "minimize_tray" | "stop_and_quit"
+	Theme                    string            `json:"theme"`         // "auto" | "fluent-dark" | "fluent-light" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
+	ThemeAccent              string            `json:"themeAccent"`   // optional "#RRGGBB", empty = preset default
+	ThemeRadius              string            `json:"themeRadius"`   // "sharp" | "islands" | "soft"
+	ThemeDensity             string            `json:"themeDensity"`  // "compact" | "comfortable"
 	ExternalClients          map[string]string `json:"externalClients,omitempty"`
 	JavaHome                 string            `json:"javaHome,omitempty"`
 	Proxy                    ProxyConfig       `json:"proxy"`
-	CatalogSourceURL         string      `json:"catalogSourceUrl"`
-	AutoCheckPortBeforeStart bool        `json:"autoCheckPortBeforeStart"`
+	CatalogSourceURL         string            `json:"catalogSourceUrl"`
+	AutoCheckPortBeforeStart bool              `json:"autoCheckPortBeforeStart"`
 }
 
 // DefaultSettings returns portable defaults matching SPEC.md.
@@ -40,7 +41,7 @@ func DefaultSettings() Settings {
 		DefaultInstallDir: "services",
 		DefaultBackupDir:  "backups",
 		CloseBehavior:     "ask",
-		Theme:             "islands-dark",
+		Theme:             "fluent-dark",
 		ThemeAccent:       "",
 		ThemeRadius:       "islands",
 		ThemeDensity:      "comfortable",
@@ -96,11 +97,19 @@ func (s *SettingsStore) loadOrInit() error {
 	return nil
 }
 
+func cloneSettings(in Settings) Settings {
+	out := in
+	if in.ExternalClients != nil {
+		out.ExternalClients = maps.Clone(in.ExternalClients)
+	}
+	return out
+}
+
 // Get returns a copy of current settings.
 func (s *SettingsStore) Get() Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.current
+	return cloneSettings(s.current)
 }
 
 // ResolvedDefaultInstallDir returns the absolute path of DefaultInstallDir.
@@ -120,7 +129,7 @@ func (s *SettingsStore) Save(next Settings) (Settings, error) {
 		return s.current, err
 	}
 	s.current = sanitized
-	return s.current, nil
+	return cloneSettings(s.current), nil
 }
 
 // Reset restores default settings and writes them atomically.
@@ -152,12 +161,12 @@ func sanitizeSettings(appRoot string, in Settings) Settings {
 	}
 
 	switch out.Theme {
-	case "auto", "islands-dark", "islands-light", "islands-darcula",
+	case "auto", "fluent-dark", "fluent-light", "islands-dark", "islands-light", "islands-darcula",
 		"tokyo-night", "catppuccin-mocha", "catppuccin-latte", "nord", "emerald-dark":
 	case "dark":
-		out.Theme = "islands-dark"
+		out.Theme = "fluent-dark"
 	case "light":
-		out.Theme = "islands-light"
+		out.Theme = "fluent-light"
 	default:
 		out.Theme = def.Theme
 	}

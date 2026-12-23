@@ -43,7 +43,7 @@ export function DefaultBackupDir(): $CancellablePromise<string> {
 }
 
 /**
- * DeleteBackupFile deletes a backup file from disk.
+ * DeleteBackupFile deletes a backup file strictly inside an allowed backup directory.
  */
 export function DeleteBackupFile(filePath: string): $CancellablePromise<void> {
     return $Call.ByID(2140061344, filePath);

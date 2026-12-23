@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"datamanager/internal/adapter"
@@ -48,6 +49,8 @@ type BackupService struct {
 	settingsStore *config.SettingsStore
 	procMgr       *process.ProcessManager
 	policyStore   *config.BackupPoliciesStore
+	mu            sync.RWMutex
+	allowedDirs   map[string]bool
 }
 
 // NewBackupService creates a BackupService.
@@ -62,6 +65,7 @@ func NewBackupService(
 		instStore:     instStore,
 		settingsStore: settingsStore,
 		procMgr:       procMgr,
+		allowedDirs:   make(map[string]bool),
 	}
 }
 
@@ -312,12 +316,29 @@ func (s *BackupService) ListBackups(dirPath string, instanceID string) ([]Backup
 	return records, nil
 }
 
+func (s *BackupService) registerAllowedBackupDir(dir string) {
+	resolved := evalPathFollowParent(dir)
+	if resolved == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.allowedDirs == nil {
+		s.allowedDirs = make(map[string]bool)
+	}
+	s.allowedDirs[resolved] = true
+	s.mu.Unlock()
+}
+
 func (s *BackupService) resolveBaseBackupDir(rawDir string) string {
 	targetDir := strings.TrimSpace(rawDir)
 	if targetDir == "" {
-		return s.DefaultBackupDir()
+		base := s.DefaultBackupDir()
+		s.registerAllowedBackupDir(base)
+		return base
 	}
-	return config.ResolvePath(s.paths.AppRoot, targetDir)
+	resolved := config.ResolvePath(s.paths.AppRoot, targetDir)
+	s.registerAllowedBackupDir(resolved)
+	return resolved
 }
 
 func (s *BackupService) resolveInstanceBackupDir(rawDir string, inst config.ServiceInstance) string {
@@ -364,9 +385,12 @@ func (s *BackupService) instanceScopeDirName(inst config.ServiceInstance) string
 	return scope
 }
 
-// DeleteBackupFile deletes a backup file from disk.
+// DeleteBackupFile deletes a backup file strictly inside an allowed backup directory.
 func (s *BackupService) DeleteBackupFile(filePath string) error {
 	cleaned := filepath.Clean(strings.TrimSpace(filePath))
+	if cleaned == "" || !filepath.IsAbs(cleaned) {
+		return fmt.Errorf("非法的备份文件路径: %s", filePath)
+	}
 	lower := strings.ToLower(cleaned)
 	if !strings.HasSuffix(lower, ".sql") &&
 		!strings.HasSuffix(lower, ".sql.gz") &&
@@ -374,7 +398,29 @@ func (s *BackupService) DeleteBackupFile(filePath string) error {
 		!strings.HasSuffix(lower, ".zip") {
 		return fmt.Errorf("仅允许删除 .sql / .sql.gz / .rdb / .zip 备份文件")
 	}
-	return os.Remove(cleaned)
+
+	resolvedTarget := evalPathFollowParent(cleaned)
+	roots := []string{
+		evalPathFollowParent(s.DefaultBackupDir()),
+		evalPathFollowParent(filepath.Join(s.paths.AppRoot, "backups")),
+	}
+	s.mu.RLock()
+	for d := range s.allowedDirs {
+		roots = append(roots, d)
+	}
+	s.mu.RUnlock()
+
+	allowed := false
+	for _, root := range roots {
+		if root != "" && isSubPath(root, resolvedTarget) {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return fmt.Errorf("拒绝删除备份目录之外的文件: %s", cleaned)
+	}
+	return os.Remove(resolvedTarget)
 }
 
 func (s *BackupService) requireRunningEngine(instanceID string, allowedEngines ...string) (config.ServiceInstance, adapter.ResolvedInstance, error) {

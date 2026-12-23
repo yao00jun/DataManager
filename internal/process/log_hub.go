@@ -167,17 +167,52 @@ func (h *LogHub) Clear(instanceID string) {
 	delete(h.buffers, instanceID)
 }
 
-// NewStreamWriter returns an io.Writer that pushes complete lines into LogHub.
+// NewStreamWriter returns an io.Writer that pushes complete lines into LogHub without deadlocking on >256KB lines.
 func (h *LogHub) NewStreamWriter(instanceID, source string) io.WriteCloser {
 	pr, pw := io.Pipe()
 	go func() {
-		scanner := bufio.NewScanner(pr)
-		scanner.Buffer(make([]byte, 4096), 256*1024)
-		for scanner.Scan() {
-			text := scanner.Text()
-			h.Append(instanceID, source, inferLogLevel(text), text)
+		defer pr.Close()
+		const maxLineBytes = 16 * 1024
+		reader := bufio.NewReaderSize(pr, 4096)
+		var buf []byte
+		truncated := false
+		for {
+			part, isPrefix, err := reader.ReadLine()
+			if len(part) > 0 {
+				if len(buf) < maxLineBytes {
+					remain := maxLineBytes - len(buf)
+					if len(part) <= remain {
+						buf = append(buf, part...)
+					} else {
+						buf = append(buf, part[:remain]...)
+						truncated = true
+					}
+				} else {
+					truncated = true
+				}
+			}
+			if !isPrefix && (len(buf) > 0 || err == nil) {
+				if len(buf) > 0 || truncated {
+					text := string(buf)
+					if truncated {
+						text += " ...[truncated]"
+					}
+					h.Append(instanceID, source, inferLogLevel(text), text)
+				}
+				buf = buf[:0]
+				truncated = false
+			}
+			if err != nil {
+				if len(buf) > 0 {
+					text := string(buf)
+					if truncated {
+						text += " ...[truncated]"
+					}
+					h.Append(instanceID, source, inferLogLevel(text), text)
+				}
+				return
+			}
 		}
-		_ = pr.Close()
 	}()
 	return pw
 }
@@ -187,10 +222,11 @@ func (h *LogHub) StartTail(instanceID, logPath string) {
 	if logPath == "" {
 		return
 	}
-	h.StopTail(instanceID)
-
 	stopCh := make(chan struct{})
 	h.mu.Lock()
+	if prev, ok := h.tails[instanceID]; ok {
+		close(prev)
+	}
 	h.tails[instanceID] = stopCh
 	h.mu.Unlock()
 

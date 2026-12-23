@@ -50,28 +50,94 @@ export function getEngineOptionsForCategory(category: EngineCategoryKey) {
   return ENGINE_FILTER_OPTIONS.filter((opt) => opt.value === 'all' || opt.category === category)
 }
 
-export function engineMeta(engine: string): { label: string; tagType: EngineTagType } {
+export function engineMeta(engine: string): {
+  label: string
+  short: string
+  badgeColor: string
+  badgeBg: string
+  tagType: EngineTagType
+} {
   switch (engine) {
     case 'mysql':
-      return { label: 'MYSQL', tagType: 'info' }
+      return {
+        label: 'MYSQL',
+        short: 'MY',
+        badgeColor: '#38bdf8',
+        badgeBg: 'rgba(56, 189, 248, 0.16)',
+        tagType: 'info',
+      }
     case 'mariadb':
-      return { label: 'MARIADB', tagType: 'primary' }
+      return {
+        label: 'MARIADB',
+        short: 'MA',
+        badgeColor: '#2dd4bf',
+        badgeBg: 'rgba(45, 212, 191, 0.16)',
+        tagType: 'primary',
+      }
     case 'postgresql':
-      return { label: 'POSTGRES', tagType: 'success' }
+      return {
+        label: 'POSTGRES',
+        short: 'PG',
+        badgeColor: '#60a5fa',
+        badgeBg: 'rgba(96, 165, 250, 0.16)',
+        tagType: 'success',
+      }
     case 'mongodb':
-      return { label: 'MONGODB', tagType: 'success' }
+      return {
+        label: 'MONGODB',
+        short: 'MG',
+        badgeColor: '#4ade80',
+        badgeBg: 'rgba(74, 222, 128, 0.16)',
+        tagType: 'success',
+      }
     case 'redis':
-      return { label: 'REDIS', tagType: 'error' }
+      return {
+        label: 'REDIS',
+        short: 'RD',
+        badgeColor: '#f87171',
+        badgeBg: 'rgba(248, 113, 113, 0.16)',
+        tagType: 'error',
+      }
     case 'minio':
-      return { label: 'MINIO', tagType: 'warning' }
+      return {
+        label: 'MINIO',
+        short: 'MN',
+        badgeColor: '#fbbf24',
+        badgeBg: 'rgba(251, 191, 36, 0.16)',
+        tagType: 'warning',
+      }
     case 'nginx':
-      return { label: 'NGINX', tagType: 'success' }
+      return {
+        label: 'NGINX',
+        short: 'NG',
+        badgeColor: '#34d399',
+        badgeBg: 'rgba(52, 211, 153, 0.16)',
+        tagType: 'success',
+      }
     case 'apache':
-      return { label: 'APACHE', tagType: 'warning' }
+      return {
+        label: 'APACHE',
+        short: 'AP',
+        badgeColor: '#fb923c',
+        badgeBg: 'rgba(251, 146, 60, 0.16)',
+        tagType: 'warning',
+      }
     case 'tomcat':
-      return { label: 'TOMCAT', tagType: 'error' }
+      return {
+        label: 'TOMCAT',
+        short: 'TC',
+        badgeColor: '#fb7185',
+        badgeBg: 'rgba(251, 113, 133, 0.16)',
+        tagType: 'error',
+      }
     default:
-      return { label: engine.toUpperCase(), tagType: 'default' }
+      return {
+        label: engine.toUpperCase(),
+        short: engine.slice(0, 2).toUpperCase(),
+        badgeColor: '#94a3b8',
+        badgeBg: 'rgba(148, 163, 184, 0.16)',
+        tagType: 'default',
+      }
   }
 }
 

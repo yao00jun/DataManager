@@ -6,7 +6,7 @@
 
 ---
 
-## 核心特性（v1.1.0）
+## 核心特性（v1.2.0）
 
 - **纯绿色便携与自定义路径**：
   - 位于主程序根目录内的路径自动以相对路径保存，整体复制或改盘符后再次启动依然可用；
@@ -33,9 +33,9 @@
 - **轻量化进程资源监控面板（M9）**：
   - 后端零外部依赖直接调用 Windows Win32 API 采样托管实例进程树、DataManager 自身占用及整机物理内存；
   - 主面板可折叠资源看板支持 `2s`/`5s` 频率与暂停切换、按内存占用排序进度条，运行中卡片实时显示 `CPU% · 内存 · 运行时长`，窗口隐藏托盘后自动停表节能。
-- **IntelliJ Islands 桌面质感与多主题系统（M10）**：
-  - 默认呈现 **IntelliJ IDEA Islands Dark** 浮动岛屿空间层次感，内置 **Islands Dark / Light / Darcula**、**Tokyo Night**、**Catppuccin Mocha / Latte**、**Nord 极地**、**Emerald Night** 共 8 套热门主题预设，支持跟随系统与顶栏快捷换肤；
-  - 支持主强调色自定义、圆角风格与界面密度实时微调并持久化，日志终端与配置编辑器随主题全链路无缝联动。
+- **Win11 Fluent 深浅视觉与多主题系统（M10 / M17）**：
+  - 默认采用 **Win11 Fluent Dark** 深石板蓝灰微透质感，配套 **Win11 Fluent Light** 及 **IntelliJ Islands / Darcula / Tokyo Night / Catppuccin / Nord / Emerald Night** 共 10 套主题预设，支持跟随系统与顶栏快捷换肤；
+  - 服务管理主面板采用双列轻量卡片与「⋯ 更多」分组操作菜单，去掉厚重表格框线，保留顶部进程资源监控与服务编排组，支持主强调色、圆角与界面密度实时微调。
 - **一键改密、轻量建库与多格式连接（M11）**：
   - 支持 MySQL/MariaDB（含离线安全模式）、PostgreSQL、Redis、MinIO 一键重设密码；支持 SQL 引擎在线建库/保护删库；单实例支持 URI / JDBC / `.env` 复制，服务组支持整组 `.env.local` 一键导出。
 - **定时备份与 6 引擎全覆盖（M12）**：

@@ -119,7 +119,7 @@ func DetectExternalClients(configured map[string]string) []ExternalClientInfo {
 			ID:              spec.id,
 			Name:            spec.name,
 			Category:        spec.category,
-			Engines:         spec.engines,
+			Engines:         append([]string(nil), spec.engines...),
 			DetectedPath:    detected,
 			ConfiguredPath:  cfgPath,
 			EffectivePath:   effective,
@@ -142,6 +142,9 @@ func BuildClientLaunchArgs(
 ) (args []string, usedArgs bool) {
 	switch clientID {
 	case "dbeaver":
+		if strings.ContainsAny(host+user+password, "|\r\n") {
+			return nil, false
+		}
 		driver := engine
 		if engine == "mysql" {
 			driver = "mysql8"
@@ -194,17 +197,27 @@ func BuildClientLaunchArgs(
 
 // LaunchExternalClient starts the GUI client process detached from DataManager.
 func LaunchExternalClient(exePath string, args []string) error {
-	cleaned := filepath.Clean(strings.TrimSpace(exePath))
-	if cleaned == "" {
+	trimmed := strings.TrimSpace(exePath)
+	if trimmed == "" {
 		return fmt.Errorf("未设置客户端可执行文件路径")
 	}
+	cleaned := filepath.Clean(trimmed)
 	st, err := os.Stat(cleaned)
-	if err != nil || st.IsDir() {
-		return fmt.Errorf("客户端程序不存在: %s", cleaned)
+	if err != nil {
+		return fmt.Errorf("客户端程序不存在 (%s): %w", cleaned, err)
+	}
+	if st.IsDir() {
+		return fmt.Errorf("客户端路径是目录而非可执行程序: %s", cleaned)
 	}
 	cmd := exec.Command(cleaned, args...)
 	cmd.Dir = filepath.Dir(cleaned)
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if cmd.Process != nil {
+		_ = cmd.Process.Release()
+	}
+	return nil
 }
 
 func collectSearchRoots() []string {

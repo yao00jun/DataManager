@@ -96,6 +96,10 @@ func escapeSQLSingleQuote(val string) string {
 	return strings.ReplaceAll(val, "'", "''")
 }
 
+func escapeMySQLStringLiteral(val string) string {
+	return strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(val)
+}
+
 // CreateDatabase creates a user database on a running MySQL, MariaDB, or PostgreSQL instance.
 func CreateDatabase(ctx context.Context, inst ResolvedInstance, dbName, charset, password string) error {
 	trimmed := strings.TrimSpace(dbName)
@@ -457,9 +461,9 @@ func execMySQLStatement(ctx context.Context, inst ResolvedInstance, port int, pa
 		"-h", resolveMySQLHost(inst.BindAddress),
 		"-P", strconv.Itoa(port),
 		"-u", "root",
-		"-e", stmt,
 	)
 	cmd.Dir = filepath.Join(inst.ResolvedInstallPath, "bin")
+	cmd.Stdin = strings.NewReader(stmt + "\n")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 
 	var stdoutBuf, stderrBuf bytes.Buffer
@@ -471,7 +475,7 @@ func execMySQLStatement(ctx context.Context, inst ResolvedInstance, port int, pa
 		if detail == "" {
 			detail = strings.TrimSpace(stdoutBuf.String())
 		}
-		return fmt.Errorf("执行 SQL 失败: %v (%s)", err, detail)
+		return fmt.Errorf("执行 SQL 失败: %w (%s)", err, detail)
 	}
 	return nil
 }
@@ -493,9 +497,9 @@ func execPostgresStatement(ctx context.Context, inst ResolvedInstance, port int,
 		"-U", "postgres",
 		"-d", "postgres",
 		"-v", "ON_ERROR_STOP=1",
-		"-c", stmt,
 	)
 	cmd.Dir = filepath.Join(inst.ResolvedInstallPath, "bin")
+	cmd.Stdin = strings.NewReader(stmt + "\n")
 	if password != "" {
 		cmd.Env = append(os.Environ(), "PGPASSWORD="+password)
 	}
@@ -510,7 +514,7 @@ func execPostgresStatement(ctx context.Context, inst ResolvedInstance, port int,
 		if detail == "" {
 			detail = strings.TrimSpace(stdoutBuf.String())
 		}
-		return fmt.Errorf("执行 PostgreSQL 语句失败: %v (%s)", err, detail)
+		return fmt.Errorf("执行 PostgreSQL 语句失败: %w (%s)", err, detail)
 	}
 	return nil
 }
@@ -577,13 +581,13 @@ func applyMySQLRootPassword(
 		hosts = []string{"localhost"}
 	}
 
-	escapedPass := escapeSQLSingleQuote(newPassword)
+	escapedPass := escapeMySQLStringLiteral(newPassword)
 	var stmts []string
 	if skipGrantTables {
 		stmts = append(stmts, "FLUSH PRIVILEGES;")
 	}
 	for _, h := range hosts {
-		stmts = append(stmts, fmt.Sprintf("ALTER USER 'root'@'%s' IDENTIFIED BY '%s';", escapeSQLSingleQuote(h), escapedPass))
+		stmts = append(stmts, fmt.Sprintf("ALTER USER 'root'@'%s' IDENTIFIED BY '%s';", escapeMySQLStringLiteral(h), escapedPass))
 	}
 	stmts = append(stmts, "FLUSH PRIVILEGES;")
 
@@ -595,15 +599,15 @@ func applyMySQLRootPassword(
 			"-h", "127.0.0.1",
 			"-P", strconv.Itoa(port),
 			"-u", "root",
-			"-e", strings.Join(stmts, " "),
 		)
 		applyCmd.Dir = filepath.Join(inst.ResolvedInstallPath, "bin")
+		applyCmd.Stdin = strings.NewReader(strings.Join(stmts, "\n") + "\n")
 		applyCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 		var out2, err2 bytes.Buffer
 		applyCmd.Stdout = &out2
 		applyCmd.Stderr = &err2
 		if err := applyCmd.Run(); err != nil {
-			return fmt.Errorf("更新 root 密码失败: %v (%s)", err, strings.TrimSpace(err2.String()))
+			return fmt.Errorf("更新 root 密码失败: %w (%s)", err, strings.TrimSpace(err2.String()))
 		}
 		return nil
 	}
@@ -635,7 +639,8 @@ func resetMySQLRootPasswordOffline(ctx context.Context, inst ResolvedInstance, n
 	_ = os.Remove(tmpPid)
 	defer os.Remove(tmpPid)
 
-	cmd := exec.Command(
+	cmd := exec.CommandContext(
+		ctx,
 		inst.ExePath,
 		"--defaults-file="+inst.ResolvedConfigPath,
 		"--skip-grant-tables",
@@ -666,7 +671,17 @@ func resetMySQLRootPasswordOffline(ctx context.Context, inst ResolvedInstance, n
 
 	adminExe := resolveMySQLAdminExe(inst)
 	if adminExe != "" {
-		stopCmd := exec.Command(adminExe, "--protocol=TCP", "-h", "127.0.0.1", "-P", strconv.Itoa(freePort), "-u", "root", "shutdown")
+		stopCtx, stopCancel := context.WithTimeout(ctx, 6*time.Second)
+		defer stopCancel()
+		stopArgs := make([]string, 0, 8)
+		if newPassword != "" {
+			if extraFile, cleanup, aErr := createTempMySQLAuthFile(newPassword); aErr == nil {
+				defer cleanup()
+				stopArgs = append(stopArgs, "--defaults-extra-file="+extraFile)
+			}
+		}
+		stopArgs = append(stopArgs, "--protocol=TCP", "-h", "127.0.0.1", "-P", strconv.Itoa(freePort), "-u", "root", "shutdown")
+		stopCmd := exec.CommandContext(stopCtx, adminExe, stopArgs...)
 		stopCmd.Dir = filepath.Join(inst.ResolvedInstallPath, "bin")
 		stopCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 		_ = stopCmd.Run()

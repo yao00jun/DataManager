@@ -189,15 +189,23 @@ func (a *MySQLAdapter) GracefulStop(ctx context.Context, inst ResolvedInstance, 
 	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(
-		stopCtx,
-		adminExe,
+	args := make([]string, 0, 8)
+	if inst.DefaultPassword != "" {
+		extraFile, cleanup, err := createTempMySQLAuthFile(inst.DefaultPassword)
+		if err == nil {
+			defer cleanup()
+			args = append(args, "--defaults-extra-file="+extraFile)
+		}
+	}
+	args = append(args,
 		"--protocol=TCP",
 		"-h", "127.0.0.1",
 		"-P", strconv.Itoa(inst.Port),
 		"-u", "root",
 		"shutdown",
 	)
+
+	cmd := exec.CommandContext(stopCtx, adminExe, args...)
 	cmd.Dir = inst.ResolvedInstallPath
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,

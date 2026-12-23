@@ -36,7 +36,9 @@ func ResolveAppPaths() AppPaths {
 		exeDir := filepath.Dir(exePath)
 		tempDir := filepath.Clean(os.TempDir())
 		// Detect `go run` (temp dir) or `wails3 dev` (running from <repo>/bin/datamanager.exe).
-		if strings.HasPrefix(strings.ToLower(exeDir), strings.ToLower(tempDir)) {
+		lowerExeDir := strings.ToLower(exeDir)
+		lowerTempDir := strings.ToLower(tempDir)
+		if lowerExeDir == lowerTempDir || strings.HasPrefix(lowerExeDir, lowerTempDir+string(os.PathSeparator)) {
 			isDev = true
 		} else if strings.EqualFold(filepath.Base(exeDir), "bin") {
 			parent := filepath.Dir(exeDir)

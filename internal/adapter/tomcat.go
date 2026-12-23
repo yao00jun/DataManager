@@ -79,6 +79,9 @@ func (a *TomcatAdapter) BuildStartCmd(inst ResolvedInstance) (*exec.Cmd, error) 
 	if !fileExists(inst.ExePath) {
 		return nil, fmt.Errorf("未找到 Tomcat 启动脚本 bin\\catalina.bat: %s", inst.ExePath)
 	}
+	if strings.ContainsAny(inst.ExePath, "\r\n\x00&|<>^%\"") {
+		return nil, fmt.Errorf("Tomcat 安装路径包含不安全的命令行特殊字符: %s", inst.ExePath)
+	}
 	javaHome, err := winutil.ResolveEffectiveJavaHome(inst.JavaHome)
 	if err != nil {
 		return nil, err
@@ -96,7 +99,8 @@ func (a *TomcatAdapter) BuildStartCmd(inst ResolvedInstance) (*exec.Cmd, error) 
 
 func (a *TomcatAdapter) CheckReady(ctx context.Context, inst ResolvedInstance) error {
 	host := resolveMySQLHost(inst.BindAddress)
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", host, inst.Port), 1500*time.Millisecond)
+	dialer := &net.Dialer{Timeout: 1500 * time.Millisecond}
+	conn, err := dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:%d", host, inst.Port))
 	if err != nil {
 		return err
 	}

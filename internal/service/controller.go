@@ -1,6 +1,7 @@
 package service
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -8,6 +9,7 @@ import (
 
 // AppController manages internal Wails runtime window, tray lifecycle, and shutdown hooks.
 type AppController struct {
+	mu           sync.RWMutex
 	app          *application.App
 	mainWindow   *application.WebviewWindow
 	quitting     atomic.Bool
@@ -21,6 +23,8 @@ func NewAppController() *AppController {
 
 // Bind attaches the initialized Wails app, primary window, and pre-quit cleanup hook.
 func (c *AppController) Bind(app *application.App, mainWindow *application.WebviewWindow, beforeQuitFn func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.app = app
 	c.mainWindow = mainWindow
 	c.beforeQuitFn = beforeQuitFn
@@ -33,20 +37,26 @@ func (c *AppController) IsQuitting() bool {
 
 // ShowMainWindow restores and focuses the primary window.
 func (c *AppController) ShowMainWindow() {
-	if c.mainWindow == nil {
+	c.mu.RLock()
+	win := c.mainWindow
+	c.mu.RUnlock()
+	if win == nil {
 		return
 	}
-	c.mainWindow.Show()
-	c.mainWindow.Restore()
-	c.mainWindow.Focus()
+	win.Show()
+	win.Restore()
+	win.Focus()
 }
 
 // HideToTray hides the primary window so the app stays resident in the tray.
 func (c *AppController) HideToTray() {
-	if c.mainWindow == nil {
+	c.mu.RLock()
+	win := c.mainWindow
+	c.mu.RUnlock()
+	if win == nil {
 		return
 	}
-	c.mainWindow.Hide()
+	win.Hide()
 }
 
 // Quit stops managed services cleanly and shuts down the Wails runtime.
@@ -54,12 +64,16 @@ func (c *AppController) Quit() {
 	if !c.quitting.CompareAndSwap(false, true) {
 		return
 	}
+	c.mu.RLock()
+	beforeQuit := c.beforeQuitFn
+	app := c.app
+	c.mu.RUnlock()
 	go func() {
-		if c.beforeQuitFn != nil {
-			c.beforeQuitFn()
+		if beforeQuit != nil {
+			beforeQuit()
 		}
-		if c.app != nil {
-			c.app.Quit()
+		if app != nil {
+			app.Quit()
 		}
 	}()
 }

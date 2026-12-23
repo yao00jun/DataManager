@@ -181,9 +181,15 @@ func (s *InstanceService) CloneInstance(req CloneInstanceRequest) (config.Instan
 					usedPorts[shPort] = true
 				}
 			}
-			_ = adapter.WriteFormConfig(dstResolved, form)
+			if wErr := adapter.WriteFormConfig(dstResolved, form); wErr != nil {
+				_ = os.RemoveAll(dstInstall)
+				return config.InstanceView{}, fmt.Errorf("写入克隆配置失败: %w", wErr)
+			}
 		}
-		_ = adp.PrepareConfigBeforeStart(dstResolved)
+		if pErr := adp.PrepareConfigBeforeStart(dstResolved); pErr != nil {
+			_ = os.RemoveAll(dstInstall)
+			return config.InstanceView{}, fmt.Errorf("初始化克隆实例配置失败: %w", pErr)
+		}
 	}
 
 	added, err := s.store.Add(cloned)
@@ -293,7 +299,9 @@ func (s *InstanceService) RestoreSnapshot(instanceID string, snapshotID string) 
 		return err
 	}
 	inst.Initialized = true
-	_, _ = s.store.Update(inst)
+	if _, err := s.store.Update(inst); err != nil {
+		return fmt.Errorf("快照目录已恢复，但更新实例状态失败: %w", err)
+	}
 	s.notifyListChanged()
 	return nil
 }

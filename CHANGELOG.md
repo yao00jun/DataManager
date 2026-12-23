@@ -2,6 +2,27 @@
 
 所有关于 **DataManager** 绿色便携版的重要功能新增与问题修复均记录在此文件中。
 
+## [v1.2.0] - 2026-12-23
+
+### 新增与视觉改版（Added & Improved）
+- **Win11 Fluent 深浅双主题与服务卡片全面精简（M17）**：
+  - 新增 **`Win11 Fluent Dark`**（深石板蓝灰画布 + 青蓝微透质感，设为新安装默认外观）与配套 **`Win11 Fluent Light`**，原有 8 套主题预设全部保留并支持无缝切换；
+  - 重构服务管理主面板为宽屏双列轻量卡片：去除厚重 `n-descriptions` 表格框线，新增引擎圆角徽标与柔和内凹信息条；完整保留顶部「进程资源监控」与「项目服务组」面板；
+  - 将卡片次高频操作（环境终端 PATH、连接/建库与 `.env`、克隆/快照、备份与还原、实时日志、外部桌面工具直连、编辑路径与目录、移除实例）整齐收纳进 **「⋯ 更多」** 分组菜单，正面仅保留核心主操作。
+
+### 安全、并发与代码质量加固（Security & Fixed — Google 规范审查全量修复）
+- **安全与防误删数据防线**：
+  - Redis CLI 改为通过 `REDISCLI_AUTH` 环境变量传递密码，消除 `cmd.exe` 命令注入与进程命令行明文密码泄露；MySQL/MariaDB/PostgreSQL 改密 SQL 改走 `stdin` 输入并补全反斜杠转义；
+  - `DeleteBackupFile` 新增符号链接解析与受管备份目录边界白名单校验；`ensureSafeDeleteDir` 拒绝删除 `appRoot` 祖先目录及系统/用户关键目录；MariaDB/PostgreSQL 首次初始化检测到非空目录时拒绝自动 `os.RemoveAll`；
+  - 备份/还原 SQL 与 PostgreSQL 入口全量校验库名；`OpenExternalURL` 仅放行 `http/https`；Zip 解压与快照还原拦截软链接并加入解压字节安全上限防 Zip-bomb。
+- **并发竞态、CPU 统计溢出与优雅停机修复**：
+  - 为 Windows `JobHandle` 增加互斥锁消除句柄并发关闭竞态；修复 `GetProcessTimes` 误用 `Filetime.Nanoseconds()` 导致的 `int64` CPU 统计溢出；
+  - `LogHub.NewStreamWriter` 改用 `bufio.Reader.ReadLine()` 避免 >256KB 单行日志阻塞子进程；修复 `StartTail`、`ProcessManager`、`SettingsStore`、`catalog.Store`、`AppController` 与 `main.go` 启动顺序并发问题；
+  - MySQL/MariaDB 改密后的 `GracefulStop` 与离线改密停机支持临时认证文件优雅退出；修复 CLI 转发超时回退导致重复备份的问题并补挂离线保留策略；JDK 扫描改按数字版本号降序排序。
+- **前端工程严格化与缺陷修复**：
+  - 修复空「Web 服务器」分类下点击「查看全部软件」无响应与计数未区分大类的 Bug；修复 `App.vue` Wails 事件与 `matchMedia` 监听泄漏；
+  - 收紧 `tsconfig.json`（开启 `noImplicitAny`、`noUnusedLocals`、`noUnusedParameters`），清理死导入与死函数，为异步抽屉/弹窗补齐 `onCleanup` 竞态防覆盖与剪贴板错误捕获，补齐图标按钮无障碍 `aria-label` 与移除 CSS `!important`。
+
 ## [v1.1.0] - 2026-12-07
 
 ### 新增功能（Added）

@@ -178,7 +178,12 @@ func (s *ResourceSampler) PruneExcept(keepKeys map[string]bool) {
 
 // ListProcessIDs returns all PIDs currently assigned to this JobHandle.
 func (j *JobHandle) ListProcessIDs() []int {
-	if j == nil || j.handle == 0 {
+	if j == nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.handle == 0 {
 		return nil
 	}
 	var list jobObjectBasicProcessIDList
@@ -270,10 +275,15 @@ func querySingleProcess(pid int) (workingSet uint64, privateBytes uint64, cpuNs 
 
 	var creation, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err == nil {
-		cpuNs = kernel.Nanoseconds() + user.Nanoseconds()
+		cpuNs = filetimeDurationNs(kernel) + filetimeDurationNs(user)
 	}
 
 	return uint64(mem.workingSetSize), uint64(mem.privateUsage), cpuNs, true
+}
+
+func filetimeDurationNs(ft windows.Filetime) int64 {
+	ticks := (uint64(ft.HighDateTime) << 32) | uint64(ft.LowDateTime)
+	return int64(ticks * 100)
 }
 
 func round1(v float64) float64 {

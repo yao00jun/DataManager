@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -76,7 +78,7 @@ func StartControlServer(paths config.AppPaths, deps ControlDeps) (*ControlServer
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if r.Header.Get("X-DM-Token") != token {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-DM-Token")), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -96,6 +98,8 @@ func StartControlServer(paths config.AppPaths, deps ControlDeps) (*ControlServer
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	infoPath := filepath.Join(paths.DataDir, "control.json")
@@ -165,6 +169,9 @@ func RunCLI(paths config.AppPaths, args []string) int {
 	instSvc := service.NewInstanceService(paths, instStore, settingsStore, nil, nil)
 	groupSvc := service.NewGroupService(groupStore, instStore, instSvc, nil, nil)
 	backupSvc := service.NewBackupService(paths, instStore, settingsStore, nil)
+	if policyStore, pErr := config.NewBackupPoliciesStore(paths); pErr == nil {
+		service.AttachPolicyStore(backupSvc, policyStore)
+	}
 
 	code, out := ExecuteCommand(args, ControlDeps{
 		Instances: instSvc,
@@ -182,7 +189,10 @@ func tryForwardToRunningGUI(paths config.AppPaths, args []string) (int, string, 
 		return 0, "", false
 	}
 
-	payload, _ := json.Marshal(cliHTTPRequest{Args: args})
+	payload, err := json.Marshal(cliHTTPRequest{Args: args})
+	if err != nil {
+		return 1, fmt.Sprintf("构造 CLI 请求失败: %v\n", err), true
+	}
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/cli", info.Port), bytes.NewReader(payload))
 	if err != nil {
 		return 0, "", false
@@ -190,19 +200,28 @@ func tryForwardToRunningGUI(paths config.AppPaths, args []string) (int, string, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-DM-Token", info.Token)
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	timeout := 60 * time.Second
+	if len(args) > 0 && (args[0] == "backup" || args[0] == "up") {
+		timeout = 15 * time.Minute
+	}
+	client := &http.Client{Timeout: timeout}
 	resp, err := client.Do(req)
 	if err != nil {
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return 1, fmt.Sprintf("主程序执行命令超时（请勿重复触发）: %v\n", err), true
+		}
 		return 0, "", false
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return 0, "", false
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return 1, fmt.Sprintf("主程序控制桥返回 HTTP %d: %s\n", resp.StatusCode, strings.TrimSpace(string(body))), true
 	}
 	var out cliHTTPResponse
-	if decErr := json.NewDecoder(resp.Body).Decode(&out); decErr != nil {
-		return 0, "", false
+	if decErr := json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&out); decErr != nil {
+		return 1, fmt.Sprintf("解析主程序响应失败: %v\n", decErr), true
 	}
 	return out.ExitCode, out.Output, true
 }

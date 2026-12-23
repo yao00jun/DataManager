@@ -33,6 +33,8 @@ function formatMemMB(mb: number): string {
   return `${mb.toFixed(1)} MB`
 }
 
+const instanceList = computed(() => metricsStore.snapshot?.instances ?? [])
+
 const maxInstanceMem = computed(() => {
   const list = instanceList.value
   let maxVal = 0
@@ -42,31 +44,8 @@ const maxInstanceMem = computed(() => {
   return maxVal > 0 ? maxVal : 1
 })
 
-const instanceList = computed(() => metricsStore.snapshot?.instances ?? [])
-
 function barColor(engine: string): string {
-  switch (engine) {
-    case 'mysql':
-      return '#38bdf8'
-    case 'mariadb':
-      return '#14b8a6'
-    case 'postgresql':
-      return '#22c55e'
-    case 'mongodb':
-      return '#4ade80'
-    case 'redis':
-      return '#f87171'
-    case 'minio':
-      return '#f59e0b'
-    case 'nginx':
-      return '#10b981'
-    case 'apache':
-      return '#fb923c'
-    case 'tomcat':
-      return '#f43f5e'
-    default:
-      return '#94a3b8'
-  }
+  return engineMeta(engine).badgeColor
 }
 </script>
 
@@ -174,7 +153,7 @@ function barColor(engine: string): string {
           v-if="instanceList.length === 0"
           style="font-size: 12px; opacity: 0.68; padding-top: 2px"
         >
-          当前暂无运行中的服务实例；启动任一 MySQL / MariaDB / PostgreSQL / MongoDB / Redis / MinIO 后即可实时查看占用排行。
+          当前暂无运行中的服务实例；启动任一数据库、缓存、对象存储或 Web 服务器后即可实时查看 CPU 与内存占用排行。
         </div>
 
         <div v-else style="display: flex; flex-direction: column; gap: 6px">

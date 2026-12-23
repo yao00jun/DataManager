@@ -107,10 +107,11 @@ func (s *Store) FindByID(id string) (Item, bool) {
 // Refresh fetches an updated catalog JSON from remoteURL if provided, or resets to embedded defaults.
 func (s *Store) Refresh(ctx context.Context, remoteURL string, proxyCfg config.ProxyConfig) ([]Item, error) {
 	if remoteURL == "" {
+		snapshot := append([]Item{}, s.defaultItems...)
 		s.mu.Lock()
-		s.items = append([]Item{}, s.defaultItems...)
+		s.items = snapshot
 		s.mu.Unlock()
-		_ = config.WriteJSONAtomic(s.cachePath, s.items)
+		_ = config.WriteJSONAtomic(s.cachePath, snapshot)
 		return s.List(), nil
 	}
 

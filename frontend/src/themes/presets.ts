@@ -1,6 +1,8 @@
 import type { GlobalThemeOverrides } from 'naive-ui'
 
 export type ThemePresetId =
+  | 'fluent-dark'
+  | 'fluent-light'
   | 'islands-dark'
   | 'islands-light'
   | 'islands-darcula'
@@ -59,6 +61,7 @@ export interface ThemePreset {
 
 export const ACCENT_SWATCHES: ReadonlyArray<{ label: string; value: string }> = [
   { label: '跟随主题', value: '' },
+  { label: 'Win11 青蓝', value: '#0078D4' },
   { label: 'Islands 蓝', value: '#3574F0' },
   { label: '翡翠绿', value: '#10B981' },
   { label: '电光靛蓝', value: '#6366F1' },
@@ -70,10 +73,77 @@ export const ACCENT_SWATCHES: ReadonlyArray<{ label: string; value: string }> = 
 
 export const THEME_PRESETS: ReadonlyArray<ThemePreset> = [
   {
+    id: 'fluent-dark',
+    name: 'Win11 Fluent Dark',
+    subtitle: 'Windows 11 深石板蓝灰与青蓝微透质感',
+    badge: '默认推荐',
+    isDark: true,
+    palette: {
+      canvasBg: '#14181F',
+      islandBg: '#1B2029',
+      cardBg: '#202631',
+      elevatedBg: '#272E3B',
+      inputBg: '#171B23',
+      hoverBg: 'rgba(255, 255, 255, 0.065)',
+      border: 'rgba(255, 255, 255, 0.09)',
+      borderStrong: 'rgba(96, 205, 255, 0.34)',
+      textPrimary: '#F3F6FA',
+      textSecondary: '#B3C0D1',
+      textMuted: '#7B8798',
+      accent: '#0078D4',
+      success: '#4ADE80',
+      warning: '#FBBF24',
+      error: '#F87171',
+      info: '#60CDFF',
+      terminalBg: '#10141A',
+      terminalText: '#E5ECF4',
+      terminalMuted: '#7B8798',
+      terminalWarn: '#FBBF24',
+      terminalError: '#F87171',
+      scrollbarThumb: 'rgba(179, 192, 209, 0.22)',
+      scrollbarThumbHover: 'rgba(96, 205, 255, 0.42)',
+      shadowIsland: '0 8px 28px rgba(0, 0, 0, 0.38)',
+      shadowCard: '0 2px 10px rgba(0, 0, 0, 0.22)',
+    },
+  },
+  {
+    id: 'fluent-light',
+    name: 'Win11 Fluent Light',
+    subtitle: 'Windows 11 云母浅蓝灰与清透白卡',
+    badge: '配套浅色',
+    isDark: false,
+    palette: {
+      canvasBg: '#EFF3F8',
+      islandBg: '#F9FBFD',
+      cardBg: '#FFFFFF',
+      elevatedBg: '#F2F6FA',
+      inputBg: '#FFFFFF',
+      hoverBg: 'rgba(0, 120, 212, 0.055)',
+      border: 'rgba(15, 23, 42, 0.08)',
+      borderStrong: 'rgba(0, 120, 212, 0.28)',
+      textPrimary: '#18202C',
+      textSecondary: '#4A586E',
+      textMuted: '#7D8CA3',
+      accent: '#0067C0',
+      success: '#16A34A',
+      warning: '#D97706',
+      error: '#DC2626',
+      info: '#0078D4',
+      terminalBg: '#161B22',
+      terminalText: '#E6EDF3',
+      terminalMuted: '#8B949E',
+      terminalWarn: '#F2CC60',
+      terminalError: '#FF7B72',
+      scrollbarThumb: 'rgba(15, 23, 42, 0.18)',
+      scrollbarThumbHover: 'rgba(0, 103, 192, 0.35)',
+      shadowIsland: '0 4px 20px rgba(15, 23, 42, 0.07)',
+      shadowCard: '0 1px 4px rgba(15, 23, 42, 0.05)',
+    },
+  },
+  {
     id: 'islands-dark',
     name: 'Islands Dark',
     subtitle: 'IntelliJ IDEA 新版默认暗色岛屿',
-    badge: '默认推荐',
     isDark: true,
     palette: {
       canvasBg: '#2B2D30',
@@ -342,17 +412,18 @@ export const THEME_PRESETS: ReadonlyArray<ThemePreset> = [
 const PRESET_MAP = new Map<string, ThemePreset>(THEME_PRESETS.map((p) => [p.id, p]))
 
 export function normalizeThemeSetting(raw?: string): ThemeSettingValue {
-  if (!raw || raw === 'dark') return 'islands-dark'
-  if (raw === 'light') return 'islands-light'
+  if (!raw || raw === 'dark') return 'fluent-dark'
+  if (raw === 'light') return 'fluent-light'
   if (raw === 'auto') return 'auto'
-  if (PRESET_MAP.has(raw)) return raw as ThemePresetId
-  return 'islands-dark'
+  const found = PRESET_MAP.get(raw)
+  if (found) return found.id
+  return 'fluent-dark'
 }
 
 export function resolveThemePreset(rawTheme: string | undefined, systemPrefersDark: boolean): ThemePreset {
   const normalized = normalizeThemeSetting(rawTheme)
   if (normalized === 'auto') {
-    return PRESET_MAP.get(systemPrefersDark ? 'islands-dark' : 'islands-light')!
+    return PRESET_MAP.get(systemPrefersDark ? 'fluent-dark' : 'fluent-light') ?? THEME_PRESETS[0]
   }
   return PRESET_MAP.get(normalized) ?? THEME_PRESETS[0]
 }

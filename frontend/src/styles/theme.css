@@ -25,6 +25,7 @@ body,
   gap: var(--dm-shell-gap);
   box-sizing: border-box;
   background-color: var(--dm-canvas-bg);
+  background-image: radial-gradient(circle at 14% 0%, var(--dm-accent-soft), transparent 46%);
   transition: background-color 0.2s ease;
 }
 
@@ -40,6 +41,10 @@ body,
     box-shadow 0.2s ease;
 }
 
+[data-theme-mode='dark'] .dm-island {
+  box-shadow: var(--dm-shadow-island), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
 .dm-sider-island {
   width: 224px;
   flex-shrink: 0;
@@ -47,6 +52,7 @@ body,
   flex-direction: column;
   padding: 14px 10px;
   box-sizing: border-box;
+  user-select: none;
 }
 
 .dm-main-column {
@@ -64,6 +70,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  user-select: none;
 }
 
 .dm-workspace-island {
@@ -125,6 +132,84 @@ body,
     background-color 0.2s ease,
     border-color 0.2s ease,
     border-radius 0.18s ease;
+}
+
+/* Win11 Fluent service card & recessed metadata bar */
+.dm-svc-card {
+  border-radius: var(--dm-radius-card);
+  transition: border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+.n-card.dm-svc-card:hover,
+.n-card.dm-svc-card.is-running {
+  border-color: var(--dm-border-strong);
+}
+
+.dm-engine-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--dm-radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+}
+
+.dm-svc-meta-box {
+  background-color: var(--dm-elevated-bg);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-control);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-theme-mode='dark'] .dm-svc-meta-box {
+  background-color: rgba(0, 0, 0, 0.22);
+}
+
+.dm-svc-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.dm-svc-info-label {
+  color: var(--dm-text-muted);
+  flex-shrink: 0;
+  min-width: 60px;
+}
+
+.dm-svc-info-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.dm-svc-code-ellipsis {
+  font-family: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 12px;
+  color: var(--dm-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-svc-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 /* Slim custom scrollbars */

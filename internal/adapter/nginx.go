@@ -96,7 +96,8 @@ func (a *NginxAdapter) BuildStartCmd(inst ResolvedInstance) (*exec.Cmd, error) {
 
 func (a *NginxAdapter) CheckReady(ctx context.Context, inst ResolvedInstance) error {
 	host := resolveMySQLHost(inst.BindAddress)
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", host, inst.Port), 1200*time.Millisecond)
+	dialer := &net.Dialer{Timeout: 1200 * time.Millisecond}
+	conn, err := dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:%d", host, inst.Port))
 	if err != nil {
 		return err
 	}

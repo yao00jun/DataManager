@@ -57,4 +57,7 @@ func TestJobListProcessIDsAndAggregation(t *testing.T) {
 	if !ok || usage.MemoryMB <= 0 {
 		t.Fatalf("SamplePIDs on job PIDs failed: ok=%v usage=%+v", ok, usage)
 	}
+	if usage.TotalCPUTimeNs < 0 {
+		t.Fatalf("expected non-negative TotalCPUTimeNs, got %d", usage.TotalCPUTimeNs)
+	}
 }

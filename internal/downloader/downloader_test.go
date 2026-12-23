@@ -115,10 +115,10 @@ func TestExtractZipFlattensApacheLoungeLayout(t *testing.T) {
 	tmp := t.TempDir()
 	apacheZip := filepath.Join(tmp, "httpd.zip")
 	createTestZip(t, apacheZip, map[string]string{
-		"-- Win64 VS18 --":          "",
-		"ReadMe.txt":                "apache lounge readme",
-		"Apache24/bin/httpd.exe":    "MZ-httpd",
-		"Apache24/conf/httpd.conf":  "Define SRVROOT \"c:/Apache24\"",
+		"-- Win64 VS18 --":           "",
+		"ReadMe.txt":                 "apache lounge readme",
+		"Apache24/bin/httpd.exe":     "MZ-httpd",
+		"Apache24/conf/httpd.conf":   "Define SRVROOT \"c:/Apache24\"",
 		"Apache24/htdocs/index.html": "<html>It works</html>",
 	})
 

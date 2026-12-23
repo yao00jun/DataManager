@@ -143,6 +143,11 @@ func DumpMySQL(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOptions
 		args = append(args, "--no-data")
 	}
 	if len(opts.Databases) > 0 {
+		for _, dbName := range opts.Databases {
+			if err := ValidateDatabaseName(dbName); err != nil {
+				return 0, fmt.Errorf("非法导出数据库名 %q: %w", dbName, err)
+			}
+		}
 		args = append(args, "--databases")
 		args = append(args, opts.Databases...)
 	} else {
@@ -182,7 +187,7 @@ func DumpMySQL(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOptions
 		runErr := cmd.Run()
 		gzErr := gz.Close()
 		if runErr != nil {
-			return 0, fmt.Errorf("mysqldump 导出失败: %v (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
+			return 0, fmt.Errorf("mysqldump 导出失败: %w (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
 		}
 		if gzErr != nil {
 			return 0, fmt.Errorf("gzip 压缩写入失败: %w", gzErr)
@@ -190,7 +195,7 @@ func DumpMySQL(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOptions
 	} else {
 		cmd.Stdout = tmpFile
 		if runErr := cmd.Run(); runErr != nil {
-			return 0, fmt.Errorf("mysqldump 导出失败: %v (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
+			return 0, fmt.Errorf("mysqldump 导出失败: %w (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
 		}
 	}
 
@@ -229,10 +234,15 @@ func RestoreMySQL(ctx context.Context, inst ResolvedInstance, opts RestoreMySQLO
 
 	targetDB := strings.TrimSpace(opts.TargetDB)
 	if targetDB != "" {
+		if err := ValidateDatabaseName(targetDB); err != nil {
+			return fmt.Errorf("非法目标数据库名 %q: %w", targetDB, err)
+		}
 		safeDB := strings.ReplaceAll(targetDB, "`", "``")
 		createSQL := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", safeDB)
+		createCtx, createCancel := context.WithTimeout(ctx, 30*time.Second)
+		defer createCancel()
 		createCmd := exec.CommandContext(
-			ctx,
+			createCtx,
 			mysqlExe,
 			"--defaults-extra-file="+extraFile,
 			"--protocol=TCP",
@@ -244,7 +254,7 @@ func RestoreMySQL(ctx context.Context, inst ResolvedInstance, opts RestoreMySQLO
 		createCmd.Dir = filepath.Join(inst.ResolvedInstallPath, "bin")
 		createCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 		if out, cErr := createCmd.CombinedOutput(); cErr != nil {
-			return fmt.Errorf("创建目标数据库失败: %v (%s)", cErr, strings.TrimSpace(string(out)))
+			return fmt.Errorf("创建目标数据库失败: %w (%s)", cErr, strings.TrimSpace(string(out)))
 		}
 	}
 
@@ -286,7 +296,7 @@ func RestoreMySQL(ctx context.Context, inst ResolvedInstance, opts RestoreMySQLO
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("导入 SQL 失败: %v (%s)", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("导入 SQL 失败: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -436,6 +446,9 @@ func copyFileAtomic(srcPath, dstPath string) (int64, error) {
 }
 
 func createTempMySQLAuthFile(password string) (string, func(), error) {
+	if strings.ContainsAny(password, "\r\n\x00") {
+		return "", func() {}, fmt.Errorf("密码不能包含换行符或空字符")
+	}
 	f, err := os.CreateTemp("", "dm-myauth-*.cnf")
 	if err != nil {
 		return "", func() {}, err
@@ -445,14 +458,18 @@ func createTempMySQLAuthFile(password string) (string, func(), error) {
 
 	content := "[client]\nuser=root\n"
 	if password != "" {
-		content += fmt.Sprintf("password=%s\n", password)
+		escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(password)
+		content += fmt.Sprintf("password=\"%s\"\n", escaped)
 	}
 	if _, err := f.WriteString(content); err != nil {
 		_ = f.Close()
 		cleanup()
 		return "", func() {}, err
 	}
-	_ = f.Close()
+	if err := f.Close(); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
 	return path, cleanup, nil
 }
 
@@ -548,6 +565,9 @@ func DumpPostgres(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOpti
 	var dumpExe string
 	var args []string
 	if len(opts.Databases) == 1 {
+		if err := ValidateDatabaseName(opts.Databases[0]); err != nil {
+			return 0, fmt.Errorf("非法 PostgreSQL 数据库名 %q: %w", opts.Databases[0], err)
+		}
 		dumpExe = filepath.Join(binDir, "pg_dump.exe")
 		args = []string{"-h", host, "-p", strconv.Itoa(inst.Port), "-U", "postgres", "--clean", "--if-exists"}
 		if opts.SchemaOnly {
@@ -601,7 +621,7 @@ func DumpPostgres(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOpti
 		runErr := cmd.Run()
 		gzErr := gz.Close()
 		if runErr != nil {
-			return 0, fmt.Errorf("PostgreSQL 导出失败: %v (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
+			return 0, fmt.Errorf("PostgreSQL 导出失败: %w (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
 		}
 		if gzErr != nil {
 			return 0, fmt.Errorf("gzip 压缩写入失败: %w", gzErr)
@@ -609,7 +629,7 @@ func DumpPostgres(ctx context.Context, inst ResolvedInstance, opts DumpMySQLOpti
 	} else {
 		cmd.Stdout = tmpFile
 		if runErr := cmd.Run(); runErr != nil {
-			return 0, fmt.Errorf("PostgreSQL 导出失败: %v (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
+			return 0, fmt.Errorf("PostgreSQL 导出失败: %w (%s)", runErr, strings.TrimSpace(stderrBuf.String()))
 		}
 	}
 
@@ -644,9 +664,14 @@ func RestorePostgres(ctx context.Context, inst ResolvedInstance, opts RestoreMyS
 	host := resolveMySQLHost(inst.BindAddress)
 	targetDB := strings.TrimSpace(opts.TargetDB)
 	if targetDB != "" {
+		if err := ValidateDatabaseName(targetDB); err != nil {
+			return fmt.Errorf("非法目标 PostgreSQL 数据库名 %q: %w", targetDB, err)
+		}
 		safeDB := strings.ReplaceAll(targetDB, `"`, `""`)
+		prepCtx, prepCancel := context.WithTimeout(ctx, 30*time.Second)
+		defer prepCancel()
 		checkCmd := exec.CommandContext(
-			ctx,
+			prepCtx,
 			psqlExe,
 			"-h", host, "-p", strconv.Itoa(inst.Port), "-U", "postgres", "-d", "postgres",
 			"-At", "-c", fmt.Sprintf("SELECT 1 FROM pg_database WHERE datname = '%s';", strings.ReplaceAll(targetDB, "'", "''")),
@@ -658,7 +683,7 @@ func RestorePostgres(ctx context.Context, inst ResolvedInstance, opts RestoreMyS
 		checkCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 		if out, err := checkCmd.Output(); err == nil && strings.TrimSpace(string(out)) != "1" {
 			createCmd := exec.CommandContext(
-				ctx,
+				prepCtx,
 				psqlExe,
 				"-h", host, "-p", strconv.Itoa(inst.Port), "-U", "postgres", "-d", "postgres",
 				"-c", fmt.Sprintf(`CREATE DATABASE "%s";`, safeDB),
@@ -669,7 +694,7 @@ func RestorePostgres(ctx context.Context, inst ResolvedInstance, opts RestoreMyS
 			}
 			createCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 			if cOut, cErr := createCmd.CombinedOutput(); cErr != nil {
-				return fmt.Errorf("创建目标 PostgreSQL 数据库失败: %v (%s)", cErr, strings.TrimSpace(string(cOut)))
+				return fmt.Errorf("创建目标 PostgreSQL 数据库失败: %w (%s)", cErr, strings.TrimSpace(string(cOut)))
 			}
 		}
 	}

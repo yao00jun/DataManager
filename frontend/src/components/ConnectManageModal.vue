@@ -113,7 +113,11 @@ async function loadDBList() {
 
 watch(
   () => [props.show, props.instance?.id] as const,
-  async ([visible]) => {
+  async ([visible], _prev, onCleanup) => {
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
     if (!visible || !props.instance) return
     activeTab.value = props.initialTab || 'connect'
     dbNameInput.value = ''
@@ -123,6 +127,7 @@ watch(
     newDBName.value = ''
     newDBCharset.value = props.instance.engine === 'postgresql' ? 'UTF8' : 'utf8mb4'
     await loadSnippets()
+    if (stale) return
     if (isSQL.value && isRunning.value) {
       await loadDBList()
     } else {
@@ -139,8 +144,22 @@ watch(activeTab, async (tab) => {
 
 async function copyText(label: string, val?: string) {
   if (!val) return
-  await navigator.clipboard.writeText(val)
-  message.success(`已复制 ${label}`)
+  try {
+    await navigator.clipboard.writeText(val)
+    message.success(`已复制 ${label}`)
+  } catch (err) {
+    message.error(`复制失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function handleStartAndLoadDBs() {
+  if (!props.instance) return
+  try {
+    await instancesStore.startInstance(props.instance.id)
+    await loadDBList()
+  } catch (err) {
+    message.error(`启动失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 async function handleResetPassword() {
@@ -266,6 +285,8 @@ async function handleDropDB(name: string) {
                       v-if="snippets.password"
                       text
                       size="tiny"
+                      :title="revealPass ? '隐藏密码' : '显示密码'"
+                      :aria-label="revealPass ? '隐藏密码' : '显示密码'"
                       @click="revealPass = !revealPass"
                     >
                       <template #icon>
@@ -385,7 +406,7 @@ async function handleDropDB(name: string) {
           <n-alert v-if="!isRunning" type="warning">
             <n-space align="center" justify="space-between">
               <span>请先启动 <strong>{{ instance.name }}</strong>，才能直接在线查看和创建数据库。</span>
-              <n-button size="tiny" type="primary" @click="instancesStore.startInstance(instance.id).then(loadDBList)">
+              <n-button size="tiny" type="primary" @click="handleStartAndLoadDBs">
                 立即启动
               </n-button>
             </n-space>

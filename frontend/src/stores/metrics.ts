@@ -98,7 +98,7 @@ export const useMetricsStore = defineStore('metrics', () => {
     paused.value = !paused.value
     if (paused.value) {
       clearTimer()
-    } else {
+    } else if (activeConsumers > 0 && (typeof document === 'undefined' || !document.hidden)) {
       void refreshOnce()
       scheduleTimer()
     }

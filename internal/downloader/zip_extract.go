@@ -49,9 +49,18 @@ func ExtractZipSafe(ctx context.Context, zipPath string, targetDir string, strip
 
 	stagingPrefix := stagingDir + string(os.PathSeparator)
 
+	const (
+		maxSingleEntryBytes  int64 = 1 << 30 // 1 GiB per file
+		maxTotalExtractBytes int64 = 4 << 30 // 4 GiB total archive
+	)
+	var totalWritten int64
+
 	for _, f := range zr.File {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("拒绝解压包含符号链接的压缩包条目: %s", f.Name)
 		}
 
 		// Normalize zip entry forward slashes and strip shared outer wrapper if applicable.
@@ -83,9 +92,19 @@ func ExtractZipSafe(ctx context.Context, zipPath string, targetDir string, strip
 			return err
 		}
 
-		if err := copyZipEntry(f, destPath); err != nil {
+		remaining := maxTotalExtractBytes - totalWritten
+		if remaining <= 0 {
+			return fmt.Errorf("压缩包总解压体积超出安全上限（4 GiB）")
+		}
+		limit := maxSingleEntryBytes
+		if remaining < limit {
+			limit = remaining
+		}
+		written, err := copyZipEntryLimited(f, destPath, limit)
+		if err != nil {
 			return err
 		}
+		totalWritten += written
 	}
 
 	// Remove empty target directory placeholder if it existed before atomic rename.
@@ -125,7 +144,7 @@ func detectCommonTopDir(files []*zip.File) string {
 	var top string
 	allSingleTop := true
 	for _, f := range files {
-		clean := strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/")
+		clean := strings.TrimPrefix(strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/"), "./")
 		if clean == "" {
 			continue
 		}
@@ -148,7 +167,7 @@ func detectCommonTopDir(files []*zip.File) string {
 	// Apache Lounge zip packages place ReadMe/marker files at root alongside `Apache24/bin/httpd.exe`.
 	// Detect a known nested server root folder so binaries flatten cleanly to targetDir/bin/httpd.exe.
 	for _, f := range files {
-		clean := strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/")
+		clean := strings.TrimPrefix(strings.Trim(strings.ReplaceAll(f.Name, "\\", "/"), "/"), "./")
 		parts := strings.Split(clean, "/")
 		if len(parts) == 3 &&
 			strings.EqualFold(parts[1], "bin") &&
@@ -159,25 +178,32 @@ func detectCommonTopDir(files []*zip.File) string {
 	return ""
 }
 
-func copyZipEntry(f *zip.File, destPath string) error {
+func copyZipEntryLimited(f *zip.File, destPath string, maxBytes int64) (int64, error) {
 	src, err := f.Open()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer src.Close()
 
-	mode := f.Mode()
+	mode := f.Mode().Perm()
 	if mode == 0 {
 		mode = 0o644
 	}
 	dst, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	defer dst.Close()
 
-	if _, err := io.Copy(dst, src); err != nil {
-		return err
+	written, copyErr := io.Copy(dst, io.LimitReader(src, maxBytes+1))
+	closeErr := dst.Close()
+	if copyErr != nil {
+		return written, copyErr
 	}
-	return dst.Close()
+	if written > maxBytes {
+		return written, fmt.Errorf("压缩包条目体积超出安全上限: %s", f.Name)
+	}
+	if closeErr != nil {
+		return written, closeErr
+	}
+	return written, nil
 }

@@ -35,7 +35,12 @@ func CheckEnvironment() EnvCheckResult {
 	missing := make([]string, 0)
 	for _, dll := range requiredDLLs {
 		full := filepath.Join(sysDir, dll)
-		if _, statErr := windows.GetFileAttributes(windows.StringToUTF16Ptr(full)); statErr != nil {
+		ptr, ptrErr := windows.UTF16PtrFromString(full)
+		if ptrErr != nil {
+			missing = append(missing, dll)
+			continue
+		}
+		if _, statErr := windows.GetFileAttributes(ptr); statErr != nil {
 			missing = append(missing, dll)
 		}
 	}

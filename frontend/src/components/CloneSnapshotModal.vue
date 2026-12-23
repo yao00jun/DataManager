@@ -70,11 +70,26 @@ function formatSize(bytes: number): string {
 
 async function refreshSnapshots() {
   if (!props.instance) return
+  const targetId = props.instance.id
   loadingSnaps.value = true
   try {
-    snapshots.value = await instancesStore.listSnapshots(props.instance.id)
+    const list = await instancesStore.listSnapshots(targetId)
+    if (props.instance?.id === targetId) {
+      snapshots.value = list
+    }
+  } catch (err) {
+    message.error(`加载快照列表失败: ${err instanceof Error ? err.message : String(err)}`)
   } finally {
     loadingSnaps.value = false
+  }
+}
+
+async function handleStopBeforeSnapshot() {
+  if (!props.instance) return
+  try {
+    await instancesStore.stopInstance(props.instance.id)
+  } catch (err) {
+    message.error(`停止实例失败: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -227,7 +242,7 @@ async function handleDeleteSnapshot(snap: InstanceSnapshot) {
           <n-alert v-if="isRunning" type="warning">
             <n-space align="center" justify="space-between">
               <span>创建或回滚 DataDir 基线快照前，请先停止「{{ instance.name }}」。</span>
-              <n-button size="tiny" type="error" @click="instancesStore.stopInstance(instance.id)">
+              <n-button size="tiny" type="error" @click="handleStopBeforeSnapshot">
                 停止实例
               </n-button>
             </n-space>
@@ -255,7 +270,14 @@ async function handleDeleteSnapshot(snap: InstanceSnapshot) {
                 <template #icon><n-icon><CameraOutline /></n-icon></template>
                 创建基线快照
               </n-button>
-              <n-button size="small" secondary :loading="loadingSnaps" @click="refreshSnapshots">
+              <n-button
+                size="small"
+                secondary
+                title="刷新快照列表"
+                aria-label="刷新快照列表"
+                :loading="loadingSnaps"
+                @click="refreshSnapshots"
+              >
                 <template #icon><n-icon><RefreshOutline /></n-icon></template>
               </n-button>
             </n-space>

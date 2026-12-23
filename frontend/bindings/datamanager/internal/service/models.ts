@@ -339,7 +339,7 @@ export interface SettingsView {
     "closeBehavior": string;
 
     /**
-     * "auto" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
+     * "auto" | "fluent-dark" | "fluent-light" | "islands-dark" | "islands-light" | "islands-darcula" | "tokyo-night" | "catppuccin-mocha" | "catppuccin-latte" | "nord" | "emerald-dark"
      */
     "theme": string;
 

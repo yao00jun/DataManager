@@ -205,7 +205,7 @@ func (a *RedisAdapter) GracefulStop(ctx context.Context, inst ResolvedInstance, 
 
 	args := []string{"-h", "127.0.0.1", "-p", strconv.Itoa(inst.Port)}
 	if pass != "" {
-		args = append(args, "-a", pass, "--no-auth-warning")
+		args = append(args, "--no-auth-warning")
 	}
 	args = append(args, "shutdown", "save")
 
@@ -213,6 +213,9 @@ func (a *RedisAdapter) GracefulStop(ctx context.Context, inst ResolvedInstance, 
 	defer cancel()
 	cmd := exec.CommandContext(stopCtx, cliExe, args...)
 	cmd.Dir = inst.ResolvedInstallPath
+	if pass != "" {
+		cmd.Env = append(os.Environ(), "REDISCLI_AUTH="+pass)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP,

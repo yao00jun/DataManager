@@ -3,11 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NAlert,
   NButton,
-  NButtonGroup,
   NCard,
   NCheckbox,
-  NDescriptions,
-  NDescriptionsItem,
   NDropdown,
   NEmpty,
   NGi,
@@ -21,16 +18,12 @@ import {
   NText,
   useMessage,
 } from 'naive-ui'
+import type { DropdownMixedOption } from 'naive-ui/es/dropdown/src/interface'
 import {
   AddOutline,
-  ArchiveOutline,
-  ChevronDownOutline,
   CodeSlashOutline,
   CopyOutline,
-  CreateOutline,
-  DocumentTextOutline,
-  FolderOpenOutline,
-  KeyOutline,
+  EllipsisHorizontalOutline,
   LayersOutline,
   OpenOutline,
   OptionsOutline,
@@ -38,7 +31,6 @@ import {
   RefreshOutline,
   StopOutline,
   TerminalOutline,
-  TrashOutline,
 } from '@vicons/ionicons5'
 import type { InstanceView } from '../../bindings/datamanager/internal/config/models'
 import type { ServiceGroupView } from '../../bindings/datamanager/internal/service/models'
@@ -297,8 +289,12 @@ async function handleRestart(inst: InstanceView) {
 
 async function handleCopyConn(inst: InstanceView) {
   if (!inst.connectionString) return
-  await navigator.clipboard.writeText(inst.connectionString)
-  message.success(`已复制连接串：${inst.connectionString}`)
+  try {
+    await navigator.clipboard.writeText(inst.connectionString)
+    message.success(`已复制连接串：${inst.connectionString}`)
+  } catch (err) {
+    message.error(`复制失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 function openConnectModal(inst: InstanceView, tab: 'connect' | 'password' | 'databases' = 'connect') {
@@ -331,15 +327,7 @@ async function handleOpenDir(path: string) {
   }
 }
 
-async function handleOpenTerminal(inst: InstanceView) {
-  try {
-    await instancesStore.openEnvTerminal(inst.id, 'cmd', '')
-  } catch (err) {
-    message.error(`打开终端失败: ${err instanceof Error ? err.message : String(err)}`)
-  }
-}
-
-const instanceTerminalOptions = [
+const instanceTerminalOptions: DropdownMixedOption[] = [
   { label: '打开 CMD（前置当前版本 PATH）', key: 'cmd' },
   { label: '打开 PowerShell（前置当前版本 PATH）', key: 'powershell' },
   { label: '选目录打开 PowerShell...', key: 'pick_powershell' },
@@ -440,6 +428,76 @@ async function handleSelectExternalClient(inst: InstanceView, key: string) {
     message.success(res.message)
   } catch (err) {
     message.error(`直连失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+function instanceMoreOptions(inst: InstanceView): DropdownMixedOption[] {
+  const active = isActive(inst)
+  const items: DropdownMixedOption[] = [
+    { label: isWebEngine(inst.engine) ? '访问地址与 .env' : '连接 / 建库与 .env', key: 'connect' },
+    { label: '克隆 / 基线快照', key: 'clone' },
+  ]
+  if (supportsBackup(inst.engine)) {
+    items.push({ label: '备份与还原', key: 'backup' })
+  }
+  items.push({ label: '实时运行日志', key: 'logs' })
+  items.push({
+    label: '环境终端 (PATH)',
+    key: 'terminal_group',
+    children: instanceTerminalOptions,
+  })
+  if (inst.engine !== 'minio' && !isWebEngine(inst.engine)) {
+    items.push({
+      label: '外部桌面工具直连',
+      key: 'external_group',
+      children: externalClientOptions(inst).map((opt) => ({
+        label: opt.label,
+        key: `ext:${opt.key}`,
+      })),
+    })
+  }
+  items.push({ type: 'divider', key: 'd_paths' })
+  items.push({ label: '编辑路径与端口', key: 'edit', disabled: active })
+  items.push({ label: '打开安装目录', key: 'open_install' })
+  items.push({ label: isWebEngine(inst.engine) ? '打开站点目录' : '打开数据目录', key: 'open_data' })
+  items.push({ type: 'divider', key: 'd_remove' })
+  items.push({
+    label: '移除实例...',
+    key: 'remove',
+    disabled: active,
+    props: active ? undefined : { style: 'color: var(--dm-error)' },
+  })
+  return items
+}
+
+async function handleInstanceMoreAction(inst: InstanceView, key: string) {
+  if (key === 'connect') {
+    openConnectModal(inst, 'connect')
+  } else if (key === 'clone') {
+    openCloneModal(inst, 'clone')
+  } else if (key === 'backup') {
+    openBackup(inst)
+  } else if (key === 'logs') {
+    openLogs(inst)
+  } else if (key === 'edit') {
+    openEdit(inst)
+  } else if (key === 'open_install') {
+    await handleOpenDir(inst.resolvedInstallPath)
+  } else if (key === 'open_data') {
+    await handleOpenDir(inst.resolvedDataPath)
+  } else if (key === 'remove') {
+    openRemoveModal(inst)
+  } else if (key.startsWith('ext:')) {
+    await handleSelectExternalClient(inst, key.slice(4))
+  } else if (
+    key === 'cmd' ||
+    key === 'powershell' ||
+    key === 'pick_powershell' ||
+    key === 'pick_cmd' ||
+    key === 'copy_ps' ||
+    key === 'copy_cmd'
+  ) {
+    await handleInstanceTerminalAction(inst, key)
   }
 }
 
@@ -604,7 +662,7 @@ async function confirmRemove() {
           <div>
             <div style="font-weight: 600; font-size: 14px">
               已纳管服务实例（{{
-                engineFilter === 'all'
+                categoryFilter === 'all' && engineFilter === 'all'
                   ? instancesStore.items.length
                   : `${filteredInstances.length} / ${instancesStore.items.length}`
               }}）
@@ -685,7 +743,16 @@ async function confirmRemove() {
       <n-empty :description="`「${selectedEngineLabel}」分类下暂无已纳管服务实例`">
         <template #extra>
           <n-space>
-            <n-button size="small" type="primary" @click="engineFilter = 'all'">
+            <n-button
+              size="small"
+              type="primary"
+              @click="
+                () => {
+                  categoryFilter = 'all'
+                  engineFilter = 'all'
+                }
+              "
+            >
               查看全部软件
             </n-button>
             <n-button size="small" secondary @click="appStore.activeNav = 'catalog'">
@@ -696,194 +763,69 @@ async function confirmRemove() {
       </n-empty>
     </n-card>
 
-    <n-grid v-else :cols="1" :y-gap="12">
-      <n-gi v-for="inst in filteredInstances" :key="inst.id">
+    <n-grid v-else :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
+      <n-gi v-for="inst in filteredInstances" :key="inst.id" span="2 l:1">
         <n-card
           size="small"
-          :style="inst.status === 'running' ? 'border-left: 3px solid var(--dm-success)' : ''"
+          class="dm-svc-card"
+          :class="{ 'is-running': inst.status === 'running' }"
         >
-          <div
-            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px"
-          >
-            <div style="flex: 1 1 280px; min-width: 0">
-              <n-space align="center" :size="8" wrap>
-                <span
-                  :title="statusMeta(inst.status).label"
-                  :style="{
-                    display: 'inline-block',
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '50%',
-                    backgroundColor: statusMeta(inst.status).dotColor,
-                    boxShadow: statusMeta(inst.status).glow,
-                    flexShrink: 0,
-                  }"
-                />
-                <n-tag size="small" :type="engineMeta(inst.engine).tagType">
-                  {{ engineMeta(inst.engine).label }}
-                </n-tag>
-                <span style="font-weight: 600; font-size: 14px">{{ inst.name }}</span>
-                <n-tag size="tiny" :bordered="false">v{{ inst.version }}</n-tag>
-                <n-tag size="tiny" :bordered="false" class="dm-metric-num">端口 {{ inst.port }}</n-tag>
-                <n-tag size="small" :type="statusMeta(inst.status).type" :bordered="false">
-                  {{ statusMeta(inst.status).label }}
-                  <template v-if="inst.pid > 0"> · PID {{ inst.pid }}</template>
-                </n-tag>
-                <n-tag
-                  v-if="inst.status === 'running' && metricsStore.byInstanceId[inst.id]"
-                  size="tiny"
-                  type="info"
-                  :bordered="false"
-                  class="dm-metric-num"
-                >
-                  CPU {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
-                  {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }} ·
-                  {{ metricsStore.byInstanceId[inst.id].uptimeText }}
-                </n-tag>
-                <n-tag
-                  size="tiny"
-                  :bordered="false"
-                  :type="inst.isPortableRelative ? 'success' : 'warning'"
-                >
-                  {{ inst.isPortableRelative ? '便携相对路径' : '自定义绝对路径' }}
-                </n-tag>
-                <n-tag v-if="!inst.exeExists" size="tiny" type="error">
-                  主程序缺失
-                </n-tag>
-              </n-space>
+          <!-- Card Header: Badge + Name + Status + Metrics -->
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1">
+              <div
+                class="dm-engine-badge"
+                :style="{
+                  backgroundColor: engineMeta(inst.engine).badgeBg,
+                  color: engineMeta(inst.engine).badgeColor,
+                }"
+              >
+                {{ engineMeta(inst.engine).short }}
+              </div>
+              <div style="min-width: 0; flex: 1">
+                <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
+                  <span style="font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                    {{ inst.name }}
+                  </span>
+                  <n-tag v-if="!inst.exeExists" size="tiny" type="error">主程序缺失</n-tag>
+                </div>
+                <div class="dm-metric-num" style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dm-text-muted); margin-top: 2px">
+                  <span>{{ engineMeta(inst.engine).label }} {{ inst.version }}</span>
+                  <span>·</span>
+                  <span>:{{ inst.port }}</span>
+                  <template v-if="inst.pid > 0">
+                    <span>·</span>
+                    <span>PID {{ inst.pid }}</span>
+                  </template>
+                </div>
+              </div>
             </div>
 
-            <n-space :size="6" wrap style="flex-shrink: 0">
-              <n-button
-                v-if="inst.status !== 'running'"
-                size="tiny"
-                type="primary"
-                :loading="isBusy(inst)"
-                :disabled="!inst.exeExists || isBusy(inst)"
-                @click="handleStart(inst)"
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0">
+              <n-tag size="small" round :type="statusMeta(inst.status).type" :bordered="false">
+                <span style="display: inline-flex; align-items: center; gap: 5px">
+                  <span
+                    :style="{
+                      display: 'inline-block',
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      backgroundColor: statusMeta(inst.status).dotColor,
+                      boxShadow: statusMeta(inst.status).glow,
+                    }"
+                  />
+                  {{ statusMeta(inst.status).label }}
+                </span>
+              </n-tag>
+              <span
+                v-if="inst.status === 'running' && metricsStore.byInstanceId[inst.id]"
+                class="dm-metric-num"
+                style="font-size: 11px; color: var(--dm-text-secondary)"
               >
-                <template #icon><n-icon><PlayOutline /></n-icon></template>
-                启动
-              </n-button>
-              <template v-else>
-                <n-button
-                  size="tiny"
-                  type="warning"
-                  secondary
-                  :loading="isBusy(inst)"
-                  @click="handleRestart(inst)"
-                >
-                  <template #icon><n-icon><RefreshOutline /></n-icon></template>
-                  重启
-                </n-button>
-                <n-button
-                  size="tiny"
-                  type="error"
-                  :loading="isBusy(inst)"
-                  @click="handleStop(inst)"
-                >
-                  <template #icon><n-icon><StopOutline /></n-icon></template>
-                  停止
-                </n-button>
-              </template>
-
-              <n-button size="tiny" secondary @click="openConfig(inst)">
-                <template #icon><n-icon><OptionsOutline /></n-icon></template>
-                配置
-              </n-button>
-
-              <n-button-group size="tiny">
-                <n-button size="tiny" secondary @click="handleOpenTerminal(inst)">
-                  <template #icon><n-icon><TerminalOutline /></n-icon></template>
-                  环境终端
-                </n-button>
-                <n-dropdown
-                  trigger="click"
-                  :options="instanceTerminalOptions"
-                  @select="(k) => handleInstanceTerminalAction(inst, String(k))"
-                >
-                  <n-button size="tiny" secondary style="padding: 0 5px">
-                    <template #icon><n-icon><ChevronDownOutline /></n-icon></template>
-                  </n-button>
-                </n-dropdown>
-              </n-button-group>
-            </n-space>
-          </div>
-
-          <div
-            class="dm-surface-tile"
-            style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; margin-bottom: 10px"
-          >
-            <n-button size="tiny" quaternary @click="openConnectModal(inst, 'connect')">
-              <template #icon><n-icon><KeyOutline /></n-icon></template>
-              连接/建库
-            </n-button>
-            <n-button size="tiny" quaternary @click="openCloneModal(inst, 'clone')">
-              <template #icon><n-icon><CopyOutline /></n-icon></template>
-              克隆/快照
-            </n-button>
-            <n-button v-if="supportsBackup(inst.engine)" size="tiny" quaternary @click="openBackup(inst)">
-              <template #icon><n-icon><ArchiveOutline /></n-icon></template>
-              备份
-            </n-button>
-            <n-button size="tiny" quaternary @click="openLogs(inst)">
-              <template #icon><n-icon><DocumentTextOutline /></n-icon></template>
-              日志
-            </n-button>
-            <n-button
-              v-if="inst.engine === 'minio'"
-              size="tiny"
-              quaternary
-              type="primary"
-              @click="handleOpenConsole(inst)"
-            >
-              <template #icon><n-icon><OpenOutline /></n-icon></template>
-              控制台
-            </n-button>
-            <n-button
-              v-else-if="isWebEngine(inst.engine)"
-              size="tiny"
-              quaternary
-              type="primary"
-              @click="handleOpenWebURL(inst)"
-            >
-              <template #icon><n-icon><OpenOutline /></n-icon></template>
-              打开访问
-            </n-button>
-            <n-button v-else size="tiny" quaternary @click="handleOpenClientCLI(inst)">
-              <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
-              CLI
-            </n-button>
-            <n-dropdown
-              v-if="inst.engine !== 'minio' && !isWebEngine(inst.engine)"
-              trigger="click"
-              :options="externalClientOptions(inst)"
-              @select="(k) => handleSelectExternalClient(inst, String(k))"
-            >
-              <n-button size="tiny" quaternary>
-                <template #icon><n-icon><OpenOutline /></n-icon></template>
-                外部工具
-              </n-button>
-            </n-dropdown>
-            <n-button size="tiny" quaternary :disabled="isActive(inst)" @click="openEdit(inst)">
-              <template #icon><n-icon><CreateOutline /></n-icon></template>
-              路径
-            </n-button>
-            <n-button size="tiny" quaternary @click="handleOpenDir(inst.resolvedInstallPath)">
-              <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
-              目录
-            </n-button>
-            <n-button
-              size="tiny"
-              quaternary
-              type="error"
-              style="margin-left: auto"
-              :disabled="isActive(inst)"
-              @click="openRemoveModal(inst)"
-            >
-              <template #icon><n-icon><TrashOutline /></n-icon></template>
-              移除
-            </n-button>
+                {{ metricsStore.byInstanceId[inst.id].cpuPercent.toFixed(1) }}% ·
+                {{ formatCardMem(metricsStore.byInstanceId[inst.id].memoryMb) }}
+              </span>
+            </div>
           </div>
 
           <n-alert v-if="inst.lastError" type="error" style="margin-bottom: 10px">
@@ -896,43 +838,137 @@ async function confirmRemove() {
             </n-space>
           </n-alert>
 
-          <n-descriptions :column="2" size="small" label-placement="left" bordered>
-            <n-descriptions-item label="连接地址">
-              <n-space align="center" :size="6">
-                <n-text code>{{ inst.connectionString || `${inst.bindAddress}:${inst.port}` }}</n-text>
-                <n-button text size="tiny" @click="handleCopyConn(inst)">
+          <!-- Clean Recessed Fluent Metadata Tile -->
+          <div class="dm-svc-meta-box">
+            <div class="dm-svc-info-row">
+              <span class="dm-svc-info-label">{{ isWebEngine(inst.engine) ? '访问地址' : '连接端点' }}</span>
+              <div class="dm-svc-info-value">
+                <span
+                  class="dm-svc-code-ellipsis"
+                  :title="inst.connectionString || `${inst.bindAddress}:${inst.port}`"
+                >
+                  {{ inst.connectionString || `${inst.bindAddress}:${inst.port}` }}
+                </span>
+                <n-button text size="tiny" title="复制连接地址" aria-label="复制连接地址" @click="handleCopyConn(inst)">
                   <template #icon><n-icon><CopyOutline /></n-icon></template>
-                  复制
                 </n-button>
                 <n-button text size="tiny" type="primary" @click="openConnectModal(inst, 'connect')">
-                  URI / .env
+                  .env
                 </n-button>
-              </n-space>
-            </n-descriptions-item>
-            <n-descriptions-item label="存储记录路径">
-              <n-text code>{{ inst.installPath }}</n-text>
-            </n-descriptions-item>
-            <n-descriptions-item v-if="inst.consoleUrl" label="Web 控制台" :span="2">
-              <n-space align="center" justify="space-between">
-                <n-space align="center" :size="8">
-                  <n-text code>{{ inst.consoleUrl }}</n-text>
-                  <n-text depth="3" style="font-size: 12px">默认账密可在「配置」查看/修改（初始 minioadmin）</n-text>
-                </n-space>
-                <n-button text size="tiny" type="primary" @click="handleOpenConsole(inst)">打开网页控制台</n-button>
-              </n-space>
-            </n-descriptions-item>
-            <n-descriptions-item label="当前解析安装目录" :span="2">
-              <n-text code>{{ inst.resolvedInstallPath }}</n-text>
-            </n-descriptions-item>
-            <n-descriptions-item :label="isWebEngine(inst.engine) ? '站点目录' : '数据目录 (DataDir)'" :span="2">
-              <n-space align="center" justify="space-between">
-                <n-text code>{{ inst.resolvedDataPath }}</n-text>
-                <n-button text size="tiny" @click="handleOpenDir(inst.resolvedDataPath)">
-                  {{ isWebEngine(inst.engine) ? '打开站点目录' : '打开数据目录' }}
-                </n-button>
-              </n-space>
-            </n-descriptions-item>
-          </n-descriptions>
+              </div>
+            </div>
+
+            <div v-if="inst.consoleUrl" class="dm-svc-info-row">
+              <span class="dm-svc-info-label">控制台</span>
+              <div class="dm-svc-info-value">
+                <span class="dm-svc-code-ellipsis" :title="inst.consoleUrl">{{ inst.consoleUrl }}</span>
+                <n-button text size="tiny" type="primary" @click="handleOpenConsole(inst)">打开网页</n-button>
+              </div>
+            </div>
+
+            <div class="dm-svc-info-row">
+              <span class="dm-svc-info-label">{{ isWebEngine(inst.engine) ? '站点目录' : '数据目录' }}</span>
+              <div class="dm-svc-info-value">
+                <n-tag
+                  size="tiny"
+                  :bordered="false"
+                  :type="inst.isPortableRelative ? 'success' : 'warning'"
+                  style="flex-shrink: 0"
+                >
+                  {{ inst.isPortableRelative ? '相对' : '自定义' }}
+                </n-tag>
+                <span class="dm-svc-code-ellipsis" :title="inst.resolvedDataPath">
+                  {{ inst.resolvedDataPath }}
+                </span>
+                <n-button text size="tiny" @click="handleOpenDir(inst.resolvedDataPath)">打开</n-button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Streamlined Primary Actions + More Dropdown -->
+          <div class="dm-svc-actions">
+            <n-button
+              v-if="inst.status !== 'running'"
+              size="small"
+              type="primary"
+              style="flex: 1"
+              :loading="isBusy(inst)"
+              :disabled="!inst.exeExists || isBusy(inst)"
+              @click="handleStart(inst)"
+            >
+              <template #icon><n-icon><PlayOutline /></n-icon></template>
+              启动
+            </n-button>
+            <template v-else>
+              <n-button
+                size="small"
+                type="error"
+                secondary
+                style="flex: 1"
+                :loading="isBusy(inst)"
+                @click="handleStop(inst)"
+              >
+                <template #icon><n-icon><StopOutline /></n-icon></template>
+                停止
+              </n-button>
+              <n-button
+                size="small"
+                type="warning"
+                secondary
+                title="重启服务"
+                aria-label="重启服务"
+                :loading="isBusy(inst)"
+                @click="handleRestart(inst)"
+              >
+                <template #icon><n-icon><RefreshOutline /></n-icon></template>
+              </n-button>
+            </template>
+
+            <n-button
+              v-if="inst.engine === 'minio'"
+              size="small"
+              secondary
+              type="primary"
+              @click="handleOpenConsole(inst)"
+            >
+              <template #icon><n-icon><OpenOutline /></n-icon></template>
+              控制台
+            </n-button>
+            <n-button
+              v-else-if="isWebEngine(inst.engine)"
+              size="small"
+              secondary
+              type="primary"
+              @click="handleOpenWebURL(inst)"
+            >
+              <template #icon><n-icon><OpenOutline /></n-icon></template>
+              打开访问
+            </n-button>
+            <n-button v-else size="small" secondary @click="handleOpenClientCLI(inst)">
+              <template #icon><n-icon><CodeSlashOutline /></n-icon></template>
+              CLI
+            </n-button>
+
+            <n-button size="small" secondary @click="openConfig(inst)">
+              <template #icon><n-icon><OptionsOutline /></n-icon></template>
+              配置
+            </n-button>
+
+            <n-dropdown
+              trigger="click"
+              :options="instanceMoreOptions(inst)"
+              @select="(k) => handleInstanceMoreAction(inst, String(k))"
+            >
+              <n-button
+                size="small"
+                secondary
+                title="更多操作（日志 / 终端 / 克隆 / 备份 / 路径 / 移除）"
+                aria-label="更多操作"
+              >
+                <template #icon><n-icon><EllipsisHorizontalOutline /></n-icon></template>
+              </n-button>
+            </n-dropdown>
+          </div>
         </n-card>
       </n-gi>
     </n-grid>

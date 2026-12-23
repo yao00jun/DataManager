@@ -28,7 +28,7 @@ var trayIcon []byte
 //go:embed assets/catalog.default.json
 var defaultCatalogJSON []byte
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 const mainWindowTitle = "DataManager - 绿色数据库与缓存服务管家"
 
 func init() {
@@ -40,6 +40,13 @@ func init() {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Printf("fatal: %v", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	paths := config.ResolveAppPaths()
 	if len(os.Args) > 1 && (os.Args[1] == "cli" || os.Args[1] == "ctl") {
 		os.Exit(cli.RunCLI(paths, os.Args[2:]))
@@ -47,23 +54,23 @@ func main() {
 
 	settingsStore, err := config.NewSettingsStore(paths)
 	if err != nil {
-		log.Fatalf("init settings store failed: %v", err)
+		return fmt.Errorf("init settings store failed: %w", err)
 	}
 	instancesStore, err := config.NewInstancesStore(paths)
 	if err != nil {
-		log.Fatalf("init instances store failed: %v", err)
+		return fmt.Errorf("init instances store failed: %w", err)
 	}
 	groupsStore, err := config.NewGroupsStore(paths)
 	if err != nil {
-		log.Fatalf("init groups store failed: %v", err)
+		return fmt.Errorf("init groups store failed: %w", err)
 	}
 	policyStore, err := config.NewBackupPoliciesStore(paths)
 	if err != nil {
-		log.Fatalf("init backup policies store failed: %v", err)
+		return fmt.Errorf("init backup policies store failed: %w", err)
 	}
 	catalogStore, err := catalog.NewStore(paths, defaultCatalogJSON)
 	if err != nil {
-		log.Fatalf("init catalog store failed: %v", err)
+		return fmt.Errorf("init catalog store failed: %w", err)
 	}
 
 	logHub := process.NewLogHub(nil)
@@ -89,14 +96,6 @@ func main() {
 	defer schedCancel()
 	service.StartBackupScheduler(schedCtx, backupService)
 
-	controlSrv, ctrlErr := cli.StartControlServer(paths, cli.ControlDeps{
-		Instances: instanceService,
-		Groups:    groupService,
-		Backups:   backupService,
-	})
-	if ctrlErr == nil {
-		defer controlSrv.Close()
-	}
 	catalogService := service.NewCatalogService(paths, catalogStore, settingsStore, instancesStore, onListChanged, func(ev downloader.ProgressEvent) {
 		if emitProgressFn != nil {
 			emitProgressFn(ev)
@@ -255,6 +254,17 @@ func main() {
 	rebuildTrayFn = rebuildTrayMenu
 	rebuildTrayMenu()
 
+	controlSrv, ctrlErr := cli.StartControlServer(paths, cli.ControlDeps{
+		Instances: instanceService,
+		Groups:    groupService,
+		Backups:   backupService,
+	})
+	if ctrlErr != nil {
+		log.Printf("start local CLI control server failed: %v", ctrlErr)
+	} else {
+		defer controlSrv.Close()
+	}
+
 	mainWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if controller.IsQuitting() {
 			return
@@ -273,11 +283,13 @@ func main() {
 	})
 
 	go func() {
-		time.Sleep(450 * time.Millisecond)
-		service.AutoStartGroups(groupService)
+		select {
+		case <-schedCtx.Done():
+			return
+		case <-time.After(450 * time.Millisecond):
+			service.AutoStartGroups(groupService)
+		}
 	}()
 
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
+	return app.Run()
 }

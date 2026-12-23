@@ -3,13 +3,14 @@ package process
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"net"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
-	"unsafe"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -75,7 +76,9 @@ func LookupProcessInfo(pid int) (name string, exePath string) {
 }
 
 func findListeningPID(port int) int {
-	cmd := exec.Command("netstat", "-ano", "-p", "tcp")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "netstat", "-ano", "-p", "tcp")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.Output()
 	if err != nil {
@@ -103,6 +106,3 @@ func findListeningPID(port int) int {
 	}
 	return 0
 }
-
-// Ensure unsafe is referenced cleanly if needed across package files.
-var _ = unsafe.Sizeof(0)

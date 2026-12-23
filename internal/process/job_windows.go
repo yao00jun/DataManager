@@ -4,6 +4,7 @@ package process
 
 import (
 	"fmt"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -11,6 +12,7 @@ import (
 
 // JobHandle wraps a Windows Job Object configured to kill all child processes on close.
 type JobHandle struct {
+	mu     sync.Mutex
 	handle windows.Handle
 }
 
@@ -40,7 +42,12 @@ func CreateKillOnCloseJob() (*JobHandle, error) {
 
 // AssignPID assigns a running process (and its future child tree) to this Job Object.
 func (j *JobHandle) AssignPID(pid int) error {
-	if j == nil || j.handle == 0 {
+	if j == nil {
+		return fmt.Errorf("job handle is nil")
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.handle == 0 {
 		return fmt.Errorf("job handle is nil")
 	}
 	proc, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
@@ -57,7 +64,12 @@ func (j *JobHandle) AssignPID(pid int) error {
 
 // TerminateAndClose force-terminates all processes inside the Job Object and closes the handle.
 func (j *JobHandle) TerminateAndClose(exitCode uint32) error {
-	if j == nil || j.handle == 0 {
+	if j == nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.handle == 0 {
 		return nil
 	}
 	h := j.handle
@@ -72,7 +84,12 @@ func (j *JobHandle) TerminateAndClose(exitCode uint32) error {
 
 // Close releases the Job Object handle (triggering kill-on-close if processes remain).
 func (j *JobHandle) Close() error {
-	if j == nil || j.handle == 0 {
+	if j == nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.handle == 0 {
 		return nil
 	}
 	h := j.handle
